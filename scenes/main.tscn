@@ -185,7 +185,7 @@ text = "tuning (resets on reload)"
 [node name="Sliders" type="VBoxContainer" parent="HUD/Panel/VBox"]
 layout_mode = 2
 
-[node name="Tests" type="HBoxContainer" parent="HUD/Panel/VBox"]
+[node name="Tests" type="HFlowContainer" parent="HUD/Panel/VBox"]
 layout_mode = 2
 
 [node name="TestHaptic" type="Button" parent="HUD/Panel/VBox/Tests"]
