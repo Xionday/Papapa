@@ -9,15 +9,22 @@ extends Node2D
 ##
 ## 狀態 state：menu（首頁）→ air（球在空中）→ settle（落地後的寬限）→ air …… → dead（結算）
 ##             ready = 暫停後按「繼續」的倒數，數完從拍面重新彈起。
+##             zen_end = 冥想結束，畫面停在拍出來的花園。
 ## paused = true 時整個模擬凍結（遊戲時鐘 _game_time 不走）。
+##
+## 模式（start_game 的參數）：endless 一般玩法 | zen 冥想（不會失敗、球飄得慢、落點開花，見 zen_garden.gd）
+##                           | zone 光圈（暫停開發，首頁沒有入口）
 
 signal judged(grade: String, dt: float, streak: int, score: int)
 signal stopped(streak: int, score: int, stats: Dictionary)
 signal zone_changed(index: int)
 signal pushed(step: Vector2)
+## 冥想結束：拍到幾下、經過幾秒（暫停不算）、各判定的次數
+signal zen_finished(hits: int, seconds: float, counts: Dictionary)
 
 const SaveData := preload("res://scripts/save_data.gd")
 const I18n := preload("res://scripts/i18n.gd")
+const ZenGarden := preload("res://scripts/zen_garden.gd")
 
 ## ---- 可調參數（HUD 的滑桿會改這些）----
 @export var hit_threshold: float = 2.0      ## m/s²，向上加速度要超過這個才算有揮
@@ -97,6 +104,17 @@ const MAX_FRAME := 0.1                      ## 單幀最多推進這麼久：卡
 ## ---- 存檔 ----
 var save := SaveData.new()
 var best_before: int = 0                    ## 這局開始前的最佳成績（判斷是不是新紀錄）
+## ---- 冥想模式 ----
+## 不會失敗、不計分；球飄得慢（重力調小，彈的高度和一般模式一樣）；每拍一下在落點開花。
+var zen_mode: bool = false
+@export var zen_airtime: float = 1.92       ## s，一球在空中多久；加上落地寬限 0.08 秒 ≈ 2 秒一下（一般模式約 1.2 秒）
+@export var zen_apex: float = 1.78          ## m，彈多高（= 一般模式全力一球的高度）
+@export var zen_lateral_gain: float = 95.0  ## 傾斜飄移。滯空變長所以係數調小，每一球飄的距離和一般模式差不多
+@export var zen_flower_life: float = 60.0   ## s，一朵花從開到完全淡掉
+@export var endless_gravity: float = 9.8    ## 一般模式的重力（冥想模式會暫時改掉 gravity_m，回一般模式時用這個還原）
+var zen_hits: int = 0                       ## 這次冥想拍到幾下（PERFECT / GOOD / BAD 都算，MISS 不算）
+var zen_time: float = 0.0                   ## 這次冥想經過幾秒（暫停與倒數不算）
+var _garden := ZenGarden.new()
 @export var clamp_in_zone_mode: bool = false ## 光圈模式不鎖邊界：球釘在世界裡，鏡頭怎麼移都不會被推著走
 @export var good_launch: float = 0.9        ## GOOD 的起跳速度倍率
 @export var bad_launch: float = 0.6         ## BAD / MISS 的起跳速度倍率
@@ -189,10 +207,10 @@ var up_accel: float = 0.0
 var horiz_accel: Vector2 = Vector2.ZERO
 var tilt: Vector2 = Vector2.ZERO
 var tilt_zero: Vector2 = Vector2.ZERO        ## 校正：把目前握持角度當成水平
-var _up_hist: Array[Vector2] = []           ## (time, up_accel)，保留最近 1 秒
-var _h_hist: Array[Vector2] = []            ## (time, ball_h)，每幀記，保留最近 1 秒
+var _up_hist: Array[Vector2] = []           ## (time, up_accel)，保留最近 2 秒
+var _h_hist: Array[Vector2] = []            ## (time, ball_h)，每幀記，保留最近 2 秒
 var _apex_h: float = 1.0                    ## 這次彈跳的理論最高點(m)
-const HIST_KEEP := 1.0
+const HIST_KEEP := 2.0                      ## 要蓋得住「最高點到落地」整段判定視窗；冥想模式那段約 1 秒
 
 @onready var _sensor: Node = $SensorBridge
 @onready var _sfx: Node = $Sfx
@@ -321,15 +339,20 @@ func _notification(what: int) -> void:
 			persist()
 
 
-## 從選單開始：mode = "endless" | "zone"
+## 從選單開始：mode = "endless" | "zen" | "zone"
 func start_game(mode: String) -> void:
 	zone_mode = (mode == "zone")
+	zen_mode = (mode == "zen")
 	px_per_m = get_viewport_rect().size.x / (screen_width_cm / 100.0)
 	rubber_is_red = rubber_mode != "black"
 	_rubber_blend = 1.0 if rubber_is_red else 0.0
+	gravity_m = endless_gravity
 	if zone_mode:
 		full_launch = zone_launch
 		lateral_gain = zone_lateral_gain
+	elif zen_mode:
+		_apply_zen_physics()
+		_sfx.prepare_zen()
 	else:
 		full_launch = endless_launch
 		lateral_gain = endless_lateral_gain
@@ -338,11 +361,23 @@ func start_game(mode: String) -> void:
 	_serve()
 
 
+## 冥想模式的物理：要在空中 zen_airtime 秒、最高到 zen_apex 公尺，反推重力與起跳速度。
+## 高度不變、時間拉長，所以球是「飄得慢」，判定環也收得慢。每次起跳前都重算，tune 面板調了下一球就生效。
+func _apply_zen_physics() -> void:
+	var t: float = max(0.6, zen_airtime)
+	gravity_m = 8.0 * zen_apex / (t * t)
+	full_launch = gravity_m * t * 0.5
+	lateral_gain = zen_lateral_gain
+	_garden.life = zen_flower_life
+
+
 func to_menu() -> void:
 	state = "menu"
 	ball_stopped = false
 	_ash.clear()
 	_ring_gold = 0.0
+	zen_mode = false
+	_garden.clear()
 
 
 var _game_time: float = 0.0                 ## 遊戲內時鐘（每幀累加 delta），不用壁鐘：暫停與模擬都正確
@@ -448,6 +483,8 @@ func _peak_between(t0: float, t1: float) -> Vector2:
 
 
 func _serve() -> void:
+	if zen_mode:
+		_apply_zen_physics()
 	state = "air"
 	ball_pos = paddle_pos
 	ball_h = 0.0
@@ -462,6 +499,9 @@ func _serve() -> void:
 	round_log = []
 	fell_outside = false
 	best_before = best_score
+	zen_hits = 0
+	zen_time = 0.0
+	_garden.reset()
 	_t_visible = -1.0
 	_apex_ticked = false
 	_launch_timing()
@@ -469,8 +509,22 @@ func _serve() -> void:
 
 
 func play_again() -> void:
-	if state == "dead":
+	if state == "dead" or state == "zen_end":
 		_serve()
+
+
+## 冥想中從暫停頁按「結束」：畫面停在拍出來的花園，交給 HUD 顯示這次拍了幾下、多久
+func zen_finish() -> void:
+	if not zen_mode or state == "zen_end" or state == "menu":
+		return
+	paused = false
+	state = "zen_end"
+	ball_h = 0.0
+	v_up = 0.0
+	v_lat = Vector2.ZERO
+	_ring_gold = 0.0
+	_ash.clear()
+	zen_finished.emit(zen_hits, zen_time, round_stats()["counts"])
 
 
 ## 這局的統計，給結算畫面
@@ -588,6 +642,10 @@ func _process(delta: float) -> void:
 	_step_move(delta)
 	_step_ash(delta)
 	_step_combo_fx(delta)
+	## 冥想：花園每幀更新；結束頁（zen_end）花不再變老，畫面停在那裡。計時只算球在動的時候。
+	_garden.step(delta, state != "zen_end")
+	if zen_mode and (state == "air" or state == "settle"):
+		zen_time += delta
 
 	_step_idle(delta)
 	_step_latency()
@@ -607,7 +665,7 @@ func _process(delta: float) -> void:
 				_relaunch()
 			elif int(ceil(ready_left / READY_STEP)) != before:
 				_sfx.play("tick")
-		"dead", "menu":
+		"dead", "menu", "zen_end":
 			pass  ## 等 HUD 的按鈕
 	queue_redraw()
 
@@ -735,10 +793,11 @@ func _step_air(delta: float) -> void:
 	ball_pos += v_lat * delta
 	_clamp_to_screen()
 
-	## 最高點：收縮環出現的那一刻給一個 tick（用身體數拍子）
+	## 最高點：收縮環出現的那一刻給一個 tick（用身體數拍子）。冥想模式保持安靜，只留擊球的木魚聲。
 	if not _apex_ticked and _now() >= _t_apex:
 		_apex_ticked = true
-		_sfx.play("tick")
+		if not zen_mode:
+			_sfx.play("tick")
 
 	## 下落中第一次進入可見高度 → 判定視窗開始
 	if _t_visible < 0.0 and v_up < 0.0 and ball_h <= show_height:
@@ -793,6 +852,10 @@ func _judge() -> void:
 	last_grade = grade
 	round_log.append({"grade": grade, "dt": last_dt, "peak": last_peak, "h": last_h_ratio, "gap": last_gap})
 
+	if zen_mode:
+		_judge_zen(grade)
+		return
+
 	match grade:
 		"perfect":
 			bad_count = 0
@@ -841,6 +904,39 @@ func _judge() -> void:
 	_launch_timing()
 	state = "air"
 	judged.emit(grade, last_dt, streak, score)
+
+
+## 冥想模式的結算：沒有失敗、不計分。判定只決定「開什麼花、敲多響」，球每次都用同樣的力道彈起來，
+## 所以節奏是固定的（約 2 秒一下）。不動到一般模式的分數與最佳紀錄。
+func _judge_zen(grade: String) -> void:
+	bad_count = 0
+	_apply_zen_physics()
+	last_launch = full_launch
+	if grade != "miss":
+		zen_hits += 1
+	_garden.bloom(_to_screen(ball_pos), grade, get_viewport_rect().size)
+	## 整個畫面的閃光比一般模式淡很多，打不好的時候完全不閃
+	match grade:
+		"perfect":
+			_flash_color = Color(1.0, 0.9, 0.6)
+			_flash = 0.55
+			_spawn_ash()
+		"good":
+			_flash_color = Color(1.0, 0.95, 0.85)
+			_flash = 0.35
+		_:
+			_flash = 0.0
+	_sfx.play("muyu_" + grade)
+	_sensor.buzz(_hit_strength(grade), HIT_MS[grade])
+	if rubber_mode == "alternate":
+		_flip_timer = 0.5
+	v_up = last_launch
+	v_lat = tilt * lateral_gain
+	_t_visible = -1.0
+	_apex_ticked = false
+	_launch_timing()
+	state = "air"
+	judged.emit(grade, last_dt, 0, zen_hits)
 
 
 func _hit_strength(grade: String) -> float:
@@ -1006,6 +1102,10 @@ func _draw() -> void:
 	if state == "menu":
 		_draw_idle_ball()
 		return
+	if state == "zen_end":
+		## 冥想結束：只留花園，文字由 HUD 蓋在上面
+		_garden.draw(self)
+		return
 	## 格線：讓推動時看得出世界在動（位移關閉時不畫）
 	var grid := 160.0
 	if not move_enabled:
@@ -1030,8 +1130,21 @@ func _draw() -> void:
 	if zone_mode:
 		_draw_zone(vp)
 
+	## 冥想：花畫在背景之上、計數與球之下
+	if zen_mode:
+		_garden.draw(self)
+
 	## 置中計數：畫在球和影子之下、半透明
-	if counter_visible:
+	if counter_visible and zen_mode:
+		## 冥想只顯示「第幾下」。會疊在花上面，所以墊一圈很淡的暗邊，淺色的花上也讀得到。
+		var zfont := ThemeDB.fallback_font
+		var ztxt := "%d" % zen_hits
+		var zfs := 220
+		var zw: float = zfont.get_string_size(ztxt, HORIZONTAL_ALIGNMENT_CENTER, -1, zfs).x
+		var zp := Vector2(vp.x * 0.5 - zw * 0.5, vp.y * 0.5 + zfs * 0.35)
+		draw_string_outline(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, 10, Color(0, 0, 0, 0.14))
+		draw_string(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, Color(1, 1, 1, 0.5))
+	elif counter_visible:
 		var font := ThemeDB.fallback_font
 		var c := vp * 0.5
 		var txt := "%d" % score
@@ -1202,13 +1315,28 @@ func _step_latency() -> void:
 var _js_cb_keep: JavaScriptObject
 
 
-## JS: window.papapaDebug(["wall", x, y]) / (["freeze", 1])
+## 給瀏覽器主控台與自動測試用的後門：
+##   window.papapaDebug("wall", x, y)  /  ("freeze", 1)  /  ("bloom", "perfect", x, y)
+## 也可以把參數包成一個陣列傳進來：window.papapaDebug(["wall", x, y])
 func _js_debug(args: Array) -> void:
-	var a: Array = args[0] if args.size() > 0 and args[0] is Array else args
+	var a: Array = args
+	if args.size() > 0 and args[0] is Array:
+		a = args[0]
+	elif args.size() > 0 and args[0] is JavaScriptObject:
+		## JS 的陣列傳過來是一個 JavaScriptObject，要一格一格取出來
+		var o: JavaScriptObject = args[0]
+		a = []
+		for i in int(o.length):
+			a.append(o.get(str(i)))
 	if a.size() == 0:
 		return
 	match str(a[0]):
 		"wall": debug_wall_hit(float(a[1]), float(a[2]))
+		"bloom":
+			## 在指定的螢幕座標開一朵花（瀏覽器裡檢查花畫不畫得出來用）；順便算一下
+			_garden.bloom(Vector2(float(a[2]), float(a[3])), str(a[1]), get_viewport_rect().size)
+			if str(a[1]) != "miss":
+				zen_hits += 1
 		"freeze":
 			debug_freeze = bool(int(a[1]))
 			if debug_freeze:

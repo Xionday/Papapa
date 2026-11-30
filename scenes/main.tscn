@@ -589,6 +589,18 @@ theme_override_styles/hover = SubResource("btn_primary")
 theme_override_styles/pressed = SubResource("btn_primary")
 text = "PLAY"
 
+[node name="Zen" type="Button" parent="HUD/Menu/VBox"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 0.95)
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("btn_ghost")
+theme_override_styles/hover = SubResource("btn_ghost")
+theme_override_styles/pressed = SubResource("btn_ghost")
+theme_override_styles/focus = SubResource("btn_ghost")
+text = "MEDITATE"
+
 [node name="Zone" type="Button" parent="HUD/Menu/VBox"]
 visible = false
 layout_mode = 2
@@ -1027,3 +1039,85 @@ theme_override_styles/hover = SubResource("btn_ghost")
 theme_override_styles/pressed = SubResource("btn_ghost")
 theme_override_styles/focus = SubResource("btn_ghost")
 text = "SKIP"
+
+[node name="ZenEnd" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="HUD/ZenEnd"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.22)
+
+[node name="VBox" type="VBoxContainer" parent="HUD/ZenEnd"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = 210.0
+offset_right = -48.0
+offset_bottom = -80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+
+[node name="Headline" type="Label" parent="HUD/ZenEnd/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.4)
+theme_override_constants/outline_size = 12
+theme_override_font_sizes/font_size = 84
+text = "0"
+horizontal_alignment = 1
+
+[node name="Time" type="Label" parent="HUD/ZenEnd/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.9)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.4)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 36
+text = "0"
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="HUD/ZenEnd/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Again" type="Button" parent="HUD/ZenEnd/VBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_hover_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_pressed_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_focus_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("btn_primary")
+theme_override_styles/hover = SubResource("btn_primary")
+theme_override_styles/pressed = SubResource("btn_primary")
+theme_override_styles/focus = SubResource("btn_primary")
+text = "AGAIN"
+
+[node name="Menu" type="Button" parent="HUD/ZenEnd/VBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 0.95)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.45)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("btn_ghost")
+theme_override_styles/hover = SubResource("btn_ghost")
+theme_override_styles/pressed = SubResource("btn_ghost")
+theme_override_styles/focus = SubResource("btn_ghost")
+text = "menu"

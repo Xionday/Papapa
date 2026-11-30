@@ -7,7 +7,12 @@
 
 ## 1. 這是什麼
 
-手機當桌球拍的體感小遊戲。手機平舉，螢幕就是拍面（俯視）；球在拍面上方彈跳，玩家在球落地的瞬間把手機往上揮，就是「拍到」。目標是連續拍越多下越好，揮擊時機分成 PERFECT / GOOD / BAD / MISS。
+手機當桌球拍的體感小遊戲。手機平舉，螢幕就是拍面（俯視）；球在拍面上方彈跳，玩家在球落地的瞬間把手機往上揮，就是「拍到」。揮擊時機分成 PERFECT / GOOD / BAD / MISS。
+
+| 模式 | 首頁按鈕 | 一句話 |
+|---|---|---|
+| 一般 | 開始 | 連續拍越多下越好，連續兩球沒接好就結束，有分數與最佳紀錄 |
+| 冥想 | 冥想 | 不會失敗、不計分，球飄得慢（約 2 秒一下），每拍一下在落點開一朵花，擊球是木魚聲（見 4.9） |
 
 核心特色（做差異化時要守住的部分）：
 
@@ -43,20 +48,21 @@
 | 路徑 | 作用 |
 |---|---|
 | `project.godot` | 專案設定：名稱、解析度、開啟加速度計/重力/陀螺儀 |
-| `scenes/main.tscn` | 唯一場景：Main(game.gd) + SensorBridge + Sfx + HUD（首頁、結算、暫停、設定、教學、除錯面板） |
-| `scripts/game.gd` | **核心**：球的物理、揮擊偵測、判定、計分、連擊特效、觸覺、暫停、所有 `_draw` 繪製 |
+| `scenes/main.tscn` | 唯一場景：Main(game.gd) + SensorBridge + Sfx + HUD（首頁、結算、暫停、設定、教學、冥想結束頁、除錯面板） |
+| `scripts/game.gd` | **核心**：球的物理、揮擊偵測、判定、計分、連擊特效、觸覺、暫停、冥想模式的規則、所有 `_draw` 繪製 |
+| `scripts/zen_garden.gd` | 冥想模式的花：開花、變老淡出、繪製（程式畫的網格，沒有圖檔）。見 4.9 |
 | `scripts/sensor_bridge.gd` | 統一的感測器與震動入口。Web 讀 `window.papapaMotion`，原生讀 `Input`；`buzz(強度, 毫秒)` 包住兩邊的震動 |
-| `scripts/hud.gd` | 首頁、結算、暫停、設定、判定字樣、開發者模式（除錯數值、tune 滑桿、測試鈕） |
+| `scripts/hud.gd` | 首頁、結算、暫停、設定、冥想結束頁、判定字樣、開發者模式（除錯數值、tune 滑桿、測試鈕） |
 | `scripts/save_data.gd` | 存檔（`user://plpl_save.cfg`）：最佳成績、外觀、音效/震動、看過教學 |
 | `scripts/i18n.gd` | **所有中文介面文字**（英文原文 → 繁中）＋ 掛上中文字型 |
 | `scripts/tutorial.gd`、`tutorial_view.gd` | 三步教學的流程與動畫示意圖（純程式繪製，沒有圖檔） |
 | `scripts/toggle_switch.gd`、`glyph_icon.gd` | 自繪的開關、暫停與齒輪圖示 |
-| `scripts/sfx.gd` | 程式合成音效（沒有音檔）：perfect / good / bad / miss / stop / tick / wall / zone |
+| `scripts/sfx.gd` | 程式合成音效（沒有音檔）：perfect / good / bad / miss / stop / tick / wall / zone，以及冥想模式的木魚聲 muyu_perfect / good / bad / miss |
 | `scripts/paddle_icon.gd` | 選單裡的小球拍、小球示意圖（程式繪製） |
 | `scripts/logo_mark.gd` | 首頁標誌：有 `assets/logo.png` 就顯示，沒有就畫佔位版 |
 | `shaders/frosted.gdshader` | 毛玻璃（16 點取樣模糊，不用 mipmap，Web 才不會黑畫面） |
 | `web/motion.js` | 瀏覽器端：iOS 動作感測器授權跳窗、DeviceMotion 監聽、iOS 正負號修正、分頁切到背景的偵測、`navigator.vibrate` |
-| `assets/` | `logo.png`、`icon_1024.png`、`LOGO_PROMPT.md`；`fonts/` = 子集化的 Noto Sans TC Bold（25 KB）＋ 授權 `OFL.txt` |
+| `assets/` | `logo.png`、`icon_1024.png`、`LOGO_PROMPT.md`；`fonts/` = 子集化的 Noto Sans TC Bold（26 KB）＋ 授權 `OFL.txt` |
 | `tools/build_font.py` | 重新產生／檢查中文字型子集（見 5.3） |
 | `tests/` | headless 模擬與離線渲染腳本（見第 8 節） |
 | `.github/workflows/deploy.yml` | push main → 檢查字型沒缺字 → 下載 Godot 4.7.2 headless → 匯出 Web → 部署 Pages |
@@ -65,7 +71,7 @@
 
 ## 4. 核心機制與參數
 
-所有可調參數都在 `scripts/game.gd` 開頭的 `@export var`，開發者模式的 tune 面板可以即時調整其中一部分。
+所有可調參數都在 `scripts/game.gd` 開頭的 `@export var`，開發者模式的 tune 面板可以即時調整其中一部分。面板只列出**目前模式用得到**的滑桿（`hud.gd` 的 `PARAMS` 第六欄：`"zone"`、`"zen"` = 只在該模式顯示，`"-zen"` = 冥想模式不顯示），打開面板時滑桿會對齊遊戲當下的數值。
 
 ### 4.1 感測器與座標
 
@@ -150,6 +156,39 @@
 
 用 `godot -s tests/…` 跑測試時完全不讀不寫存檔（除非測試自己設 `SaveData.override_path`）。
 
+### 4.9 冥想模式（2026-11-30 新增，第一版）
+
+`start_game("zen")`。揮擊偵測與判定門檻和一般模式完全一樣（4.2、4.3），差別在「判定之後發生什麼」：`_judge()` 算完等級後，冥想模式改走 `_judge_zen()`。
+
+| 項目 | 做法 |
+|---|---|
+| 失敗 | 沒有。BAD、MISS 球照樣彈起來；不動 `score`、`streak`、最佳紀錄，也不寫進存檔 |
+| 節奏 | 每一球都用同樣的力道彈起（不像一般模式 GOOD ×0.9、BAD ×0.6），所以固定約 **2 秒一下**（滯空 `zen_airtime` 1.92 秒 ＋ 落地寬限 0.08 秒） |
+| 物理 | 彈的高度和一般模式全力一球一樣（`zen_apex` 1.78 m），把重力調小讓它飄得慢：`g = 8h/T²` ≈ 3.86 m/s²、起跳 `v = gT/2` ≈ 3.71 m/s（`_apply_zen_physics()`，每次起跳前重算）。判定環同樣從最高點收到落地（0.96 秒，一般模式 0.60 秒），門檻的 px 數不變，所以換算成時間寬 1.6 倍：以 4.3 那張表的算法，PERFECT 約落地前 95 ms（一般模式 60 ms） |
+| 傾斜 | `zen_lateral_gain` 95（一般 150）：滯空變長，係數調小，每一球飄的距離差不多 |
+| 計數 | `zen_hits`：PERFECT / GOOD / BAD 各算一下，MISS 不算。畫面中央只有這個數字（半透明），沒有分數、連擊、判定字樣 |
+| 計時 | `zen_time`：只算球在動的時間，暫停與倒數不算。第一版**沒有**倒數計時或自動結束 |
+| 聲音 | 擊球改成木魚聲（`sfx.gd` 的 `_wood()`：主音＋兩個非整數倍泛音＋開頭一點雜音與音高下滑）。PERFECT 約 640 Hz 最亮、GOOD 520 Hz、BAD 330 Hz、MISS 170 Hz 悶響；每一級有 2–3 個音高略有差異的版本隨機播。最高點的 tick 聲關掉。合成是開 App 後一幀做一個（`Sfx._process`），進冥想模式時 `prepare_zen()` 補完還沒做的 |
+| 震動 | 和一般模式一樣依判定分級 |
+| 特效 | PERFECT 保留金環；整個畫面的閃光比一般模式淡，BAD / MISS 不閃；連擊特效（波浪、煙、火）不會出現，因為 `streak` 一直是 0 |
+| 結束 | 暫停頁的第二顆按鈕在冥想模式是「結束」（一般模式是「主選單」）→ `zen_finish()` → state `zen_end`，發 `zen_finished(hits, seconds, counts)` → HUD 顯示結束頁：拍了幾下、多久，背景是拍出來的花（`zen_end` 時花不再變老），「再來一次」／「主選單」 |
+
+**開花**（`scripts/zen_garden.gd`，`game.gd` 在 `_judge_zen` 呼叫 `bloom()`、`_process` 呼叫 `step()`、`_draw` 呼叫 `draw()`；花畫在背景之上、計數與球之下）：
+
+| 判定 | 開什麼 |
+|---|---|
+| PERFECT | 落點一朵大花（半徑 94–108 px，三層花瓣＋金色花心，開的瞬間底下有一團金色光暈）＋周圍 5 朵小花＋ 12 片碎花瓣 |
+| GOOD | 落點一朵中花（62–74 px，兩層＋淡黃花心）＋周圍 3 朵小花＋ 7 片碎花瓣 |
+| BAD | 落點附近一個小花苞（17–22 px），只留四成時間 |
+| MISS | 不開 |
+
+- 花瓣數（5–12）、形狀（圓瓣／尖瓣／瓣尖有缺口）、顏色每朵隨機；每次冥想從 4 組配色（`PALETTES`）隨機挑一組。
+- 周圍的小花從落點滑到各自的位置，位置用黃金角（2.39996 rad）一朵一朵排開，鋪得均勻；球落在牆邊時往下一個角度找，不會跑出畫面。
+- 壽命 `zen_flower_life` 60 秒：前七成（`FADE_FROM`）維持原樣，之後線性淡到消失。畫面上最多 `MAX_FLOWERS` 240 朵，超過先拿掉最舊的。
+- 效能做法：每一種「花瓣數 × 形狀」的輪廓只算一次、存成 `ArrayMesh`，之後每幀只是用不同的位置、大小、角度、顏色 `draw_mesh`。全 PERFECT 的穩定狀態約 180 朵、每幀約 450 次 draw call；**還沒有在實機量過幀率**。
+
+tune 面板在冥想模式多三支滑桿：`zen airtime s`（節奏）、`zen lateral gain`、`zen flower life s`；`full launch` 與 `lateral gain` 兩支在冥想模式不顯示（每一球都會被上面的值蓋掉）。
+
 ---
 
 ## 5. 畫面與回饋
@@ -158,7 +197,7 @@
 |---|---|
 | 背景 | 拍面色：紅 / 黑 / flip（每次拍到球後 0.5 秒換面） |
 | 球 | 乒乓黃（預設）或白 |
-| 置中計數 | 大數字 = 分數（半透明、壓在球之下），小字 `x連擊  最佳 分數` |
+| 置中計數 | 大數字 = 分數（半透明、壓在球之下），小字 `x連擊  最佳 分數`；冥想模式只有「第幾下」 |
 | 判定環 | 白線 6 px ＋極淡暗邊 |
 | PERFECT | 金環從球擴大到 130 px，線淡掉的同時碎成 72 個光點往外飄散 |
 | 撞牆 | 沿整個螢幕外框跑的雷射光，從撞點往兩側擴散、轉角自然繞過、漸暗 |
@@ -173,11 +212,14 @@
 ### 5.1 畫面流程
 
 1. （僅 iOS Web）感測器授權跳窗 →「啟用動作感測」
-2. 首頁：PLPL 標誌、標題 PinLinPanLan、最佳成績、選拍面／球、「開始」、開發者模式開關、右上角設定
-3. **第一次**按「開始」→ 三步教學（平舉手機 → 看白環收合 → 往上揮），看完或略過就直接開打；之後不再出現
+2. 首頁：PLPL 標誌、標題 PinLinPanLan、最佳成績、選拍面／球、「開始」、「冥想」、開發者模式開關、右上角設定
+3. **第一次**按「開始」或「冥想」→ 三步教學（平舉手機 → 看白環收合 → 往上揮），看完或略過就直接進剛才選的模式；之後不再出現。教學第三步的文字是照一般模式寫的（「連續兩球沒接好就結束」），第一次就按「冥想」的人也會看到這一句
 4. 遊戲中（右上角暫停）→ 暫停頁（音效／震動開關、繼續、主選單）→ 倒數 → 繼續
 5. 結算：結束原因、本局分數、最佳（破紀錄顯示「新紀錄！」，平紀錄不算）、PERFECT/GOOD/BAD/MISS 四欄、再來一局／主選單
 6. 設定頁：音效、震動、玩法教學（可重看）
+7. 冥想：遊戲中（右上角暫停）→ 暫停頁（音效／震動開關、繼續、**結束**）→ 結束頁（拍了幾下、多久、背景是花）→ 再來一次／主選單
+
+首頁的內容在 16:9 的螢幕（舊款 iPhone、平板、電腦瀏覽器，換算後高度 1280）放不下，`hud.gd` 的 `_fit_menu()` 會把整塊等比例縮小到剛好放得下（1280 高時約 0.91 倍）；夠長的手機不受影響。之後首頁再加東西不用另外處理。
 
 ### 5.2 文字與語言
 
@@ -188,7 +230,7 @@
 
 ### 5.3 中文字型
 
-- `assets/fonts/NotoSansTC-Bold-subset.otf`：Noto Sans CJK TC Bold 的子集，只有介面用到的 137 個字，25 KB。授權 SIL OFL 1.1（可商用、可內嵌、可子集化；授權全文在 `assets/fonts/OFL.txt`）。
+- `assets/fonts/NotoSansTC-Bold-subset.otf`：Noto Sans CJK TC Bold 的子集，只有介面用到的 142 個字，26 KB。授權 SIL OFL 1.1（可商用、可內嵌、可子集化；授權全文在 `assets/fonts/OFL.txt`）。
 - 掛成 Godot 預設字型的**後備字型**（`i18n.gd` 的 `_install_font`）：英文與數字維持原本的樣子，只有中文用它。
 - **加了新的中文字之後一定要重跑 `python3 tools/build_font.py`**（需要 `pip install fonttools`；會自動下載來源字型），再把 `assets/fonts/` 一起 commit。沒重跑的話新字會顯示成方框；`python3 tools/build_font.py --check` 會抓出來，CI 部署前也會跑這個檢查，缺字就不部署。
 
@@ -228,20 +270,24 @@
 | `tests/sim_pause.gd` | 同上 | 暫停凍結、倒數後重新彈起、寬限中暫停先結算、切到背景自動暫停、單幀時間上限 |
 | `tests/sim_save.gd` | 同上 | 存檔：重開後成績／外觀／設定都在、平紀錄不算新紀錄、打到一半切背景也存、壞檔不帶壞資料 |
 | `tests/sim_haptic.gd` | 同上 | 觸覺邏輯：擊球分級、三連震、撞牆隨速度、滾動越快越密、靠牆不亂震、開關 |
+| `tests/sim_zen.gd` | 同上 | 冥想模式：約 2 秒一下、連續 MISS 不會結束、各判定開什麼花、花的壽命與上限、暫停／結束／再來一次、不動到一般模式的分數與物理、第一次按冥想先看教學、木魚聲、角落開花不出畫面、連打 3 分鐘 |
 | `tests/sim_game.gd` | 同上 | 整場景位移模擬（位移功能目前關閉，數字都是 0） |
 | `tests/sim_move.gd` | 同上 | 位移模型參數比較 |
 | `tools/build_font.py` | `python3 tools/build_font.py --check` | 中文字型子集有沒有缺字 |
 | `tests/render_screens.gd` | `xvfb-run -a godot --path . --rendering-driver opengl3 -s tests/render_screens.gd -- 720x1560` | 離線渲染首頁、設定、教學三步、遊戲、暫停、倒數、結算到 `build/screen_*.png` |
+| `tests/render_zen.gd` | 同上 | 冥想模式：首頁、各種花（紅／黑拍面）、開花過程、打到一半的花園、暫停頁、結束頁到 `build/zen_*.png` |
 | `tests/render_ui.gd` | 同上（不用最後的尺寸參數） | 選單、遊戲、結算到 `build/ui_*.png` |
 | `tests/render_judge.gd` | 同上 | 四個判定門檻當下的畫面 |
 | `tests/render_perfect.gd` | 同上 | PERFECT 特效三個時間點 |
 | `tests/render_combo.gd` | 同上 | 五個連擊階段 |
 | `tests/render_wall.gd` | 同上 | 撞牆雷射光 |
 
-- `sim_pause`、`sim_save`、`sim_haptic` 有任何一項不過，結束碼是 1。
+- `sim_pause`、`sim_save`、`sim_haptic`、`sim_zen` 有任何一項不過，結束碼是 1。
 - render 類腳本不能 `--headless`，需要虛擬顯示（xvfb）。
 - headless 沒有真正的視窗，畫面大小是 1280×1280 而不是 720×1280；測試裡要用 `get_viewport_rect()` 算位置，不要寫死。
-- Web 版另外用 Playwright + Chromium（`--use-gl=angle --use-angle=swiftshader`）實際跑過：授權跳窗、中文字型、教學、暫停、分頁切走自動暫停、重新整理後存檔還在。這些腳本沒有放進 repo。
+- Web 版另外用 Playwright + Chromium（`--use-gl=angle --use-angle=swiftshader`）實際跑過：授權跳窗、中文字型、教學、暫停、分頁切走自動暫停、重新整理後存檔還在；冥想模式的整個流程（開花在 WebGL 畫得出來、暫停 → 結束 → 結束頁 → 再來一次／主選單 → 回一般模式）。這些腳本沒有放進 repo。
+- 本機匯出 Web 來測之前，先把 `build/` 裡的檢查圖移走：Web preset 沒有排除規則，留著會被一起包進去。
+- 瀏覽器主控台的後門（`game.gd` 的 `_js_debug`）：`window.papapaDebug("bloom", "perfect", x, y)` 在指定的螢幕座標開一朵花、`("wall", x, y)` 製造一次撞牆光、`("freeze", 1)` 把球凍在半空。
 
 ---
 
@@ -249,6 +295,8 @@
 
 | 類別 | 項目 |
 |---|---|
+| 冥想 | 實機試：木魚聲像不像、音量；2 秒一下的節奏（`zen airtime s`）；花的大小、密度、留多久；滿畫面的花時幀率順不順 |
+| 冥想 | 第一版沒做、討論過的：計時（例如 3／5／10 分鐘自動結束）、念珠式計數、背景音樂 |
 | 觸覺 | 實機試 4.6 的初值並調整（滾動的強度與密度最需要試） |
 | 延遲 | dev 面板的 latency test 還沒收到實測數據 |
 | 上架 | Apple Developer Program、截圖、描述、隱私權政策網址、隱私標籤、TestFlight |
@@ -260,7 +308,7 @@
 ## 10. 討論中的方向（未決定）
 
 1. **音樂**：分層音樂隨連擊疊加、擊球發五聲音階的音；之後可做節奏模式（滯空時間鎖定 BPM：T = 60/BPM × 拍數，起跳速度 = g×T/2）
-2. **冥想模式**：Allan 覺得擊球像敲木魚。不失敗、計時制、約 2 秒滯空配合呼吸、木魚音色、念珠式計數
+2. **冥想模式**：第一版已做（4.9）：不失敗、約 2 秒一下、落點開花（三個視覺方向裡 Allan 選了「落點開花」，另外兩個是中心曼陀羅、念珠邊框）、木魚音色。還沒做：計時制、念珠式計數。音樂分層 Allan 說要先試聽才知道，還沒開始
 3. **盈利**：傾向「免費＋一次買斷完整版＋外觀／音色內購」，避免廣告破壞沉浸感
 4. **差異化**：名字（乒乒乓乓狀聲詞）、手感調校、台灣乒乓與木魚的文化元素、自錄聲音
 
@@ -271,6 +319,6 @@
 - Allan 以繁體中文溝通，偏好表格式整理、事實要附來源。
 - 沒有明確指示要做的東西，不要自己動手做；想做先提議。
 - 所有手感參數都用 `@export`，改值前先在 tune 面板試。
-- 改判定、暫停、存檔、觸覺邏輯後，先跑第 8 節對應的 `sim_*` 測試再推。
+- 改判定、暫停、存檔、觸覺、冥想模式的邏輯後，先跑第 8 節對應的 `sim_*` 測試再推。
 - 介面文字只改 `scripts/i18n.gd`；有新的中文字就重跑 `tools/build_font.py`。
 - 不要 commit `export_presets.cfg` 的修改（見第 2 節）。

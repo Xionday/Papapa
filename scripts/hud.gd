@@ -17,10 +17,12 @@ extends CanvasLayer
 @onready var _again_btn: Button = $Results/VBox/PlayAgain
 @onready var _menu_btn: Button = $Results/VBox/Menu
 @onready var _menu: Control = $Menu
+@onready var _menu_box: VBoxContainer = $Menu/VBox
 @onready var _dev_toggle: CheckButton = $Menu/VBox/DevRow/Dev
 @onready var _menu_best: Label = $Menu/VBox/BestRow
 var dev_mode: bool = false
 @onready var _endless_btn: Button = $Menu/VBox/Endless
+@onready var _zen_btn: Button = $Menu/VBox/Zen
 @onready var _zone_mode_btn: Button = $Menu/VBox/Zone
 @onready var _rubber_red: Button = $Menu/VBox/Card/CardV/Rubber/Red
 @onready var _rubber_black: Button = $Menu/VBox/Card/CardV/Rubber/Black
@@ -50,16 +52,23 @@ var dev_mode: bool = false
 @onready var _settings_howto: Button = $Settings/VBox/HowTo
 @onready var _haptic_note: Label = $Settings/VBox/Card/CardV/HapticNote
 @onready var _tutorial: Control = $Tutorial
+## 冥想結束頁
+@onready var _zen_end: Control = $ZenEnd
+@onready var _zen_headline: Label = $ZenEnd/VBox/Headline
+@onready var _zen_time: Label = $ZenEnd/VBox/Time
+@onready var _zen_again: Button = $ZenEnd/VBox/Again
+@onready var _zen_menu: Button = $ZenEnd/VBox/Menu
 ## 音效、震動開關各有兩顆（暫停頁、設定頁），狀態同步
 @onready var _sound_toggles: Array = [
 	$Pause/VBox/Card/CardV/SoundRow/Toggle, $Settings/VBox/Card/CardV/SoundRow/Toggle]
 @onready var _haptic_toggles: Array = [
 	$Pause/VBox/Card/CardV/HapticRow/Toggle, $Settings/VBox/Card/CardV/HapticRow/Toggle]
 
-## name, property, min, max, step
+## name, property, min, max, step [, 哪個模式才顯示]
+## 第六欄：不寫 = 每個模式都顯示；"zone" / "zen" = 只在那個模式顯示；"-zen" = 冥想模式不顯示（那個參數在冥想裡不起作用）
 const PARAMS := [
-	["zone size x", "zone_scale", 0.5, 2.0, 0.1],
-	["zone distance x", "zone_dist_scale", 0.3, 2.0, 0.1],
+	["zone size x", "zone_scale", 0.5, 2.0, 0.1, "zone"],
+	["zone distance x", "zone_dist_scale", 0.3, 2.0, 0.1, "zone"],
 	["hit threshold m/s²", "hit_threshold", 0.5, 10.0, 0.25],
 	["perfect gap px", "judge_perfect_gap", 20.0, 300.0, 10.0],
 	["good gap px", "judge_good_gap", 100.0, 500.0, 10.0],
@@ -72,14 +81,17 @@ const PARAMS := [
 	["move deadzone m/s²", "move_deadzone", 0.2, 2.0, 0.1],
 	["move zupt s", "move_zupt", 0.05, 0.5, 0.01],
 	["center strength", "center_strength", 0.0, 1.0, 0.05],
-	["bad launch x", "bad_launch", 0.3, 0.95, 0.05],
-	["full launch m/s (this mode)", "full_launch", 3.0, 9.0, 0.1],
-	["lateral gain (this mode)", "lateral_gain", 0.0, 400.0, 10.0],
+	["bad launch x", "bad_launch", 0.3, 0.95, 0.05, "-zen"],
+	["full launch m/s (this mode)", "full_launch", 3.0, 9.0, 0.1, "-zen"],
+	["lateral gain (this mode)", "lateral_gain", 0.0, 400.0, 10.0, "-zen"],
 	["wall bounce", "wall_bounce", 0.0, 1.0, 0.05],
 	["show height m", "show_height", 0.2, 1.5, 0.05],
 	["haptic roll strength", "haptic_roll", 0.0, 1.0, 0.05],
 	["haptic roll step px", "haptic_roll_step", 20.0, 160.0, 4.0],
 	["haptic wall strength", "haptic_wall", 0.0, 1.0, 0.05],
+	["zen airtime s", "zen_airtime", 1.0, 3.0, 0.02, "zen"],
+	["zen lateral gain", "zen_lateral_gain", 0.0, 300.0, 5.0, "zen"],
+	["zen flower life s", "zen_flower_life", 15.0, 180.0, 5.0, "zen"],
 ]
 
 const GRADE_COLOR := {
@@ -95,11 +107,21 @@ var _last_event: String = ""
 var _safe_timer: float = 0.0
 var _menu_covered: bool = false       ## 首頁上面正蓋著設定或教學
 var _tutorial_from_settings: bool = false
+var _pending_mode: String = "endless" ## 看完第一次的教學之後要開始哪個模式
+var _slider_rows: Array = []          ## 開發者面板的每一列：[列, 模式標記, 滑桿, 參數名, 數值標籤]
+var _slider_mode: String = "?"        ## 面板目前是照哪個模式顯示的
+## 首頁內容與畫面邊緣的距離（和 main.tscn 裡 Menu/VBox 的 offset 一致）
+const MENU_TOP := 120.0
+const MENU_BOTTOM := 60.0
+const MENU_SIDE := 44.0
 
 
 func _ready() -> void:
 	_panel.visible = false
-	_tune_btn.pressed.connect(func(): _panel.visible = not _panel.visible)
+	_tune_btn.pressed.connect(func():
+		_panel.visible = not _panel.visible
+		if _panel.visible:
+			_refresh_sliders(true))
 	_zero_btn.pressed.connect(func():
 		_game.calibrate_tilt()
 		_show_msg("tilt zeroed"))
@@ -110,6 +132,7 @@ func _ready() -> void:
 	_menu.visible = true
 	_pause.visible = false
 	_settings.visible = false
+	_zen_end.visible = false
 	_pause_btn.visible = false
 	_countdown.visible = false
 	_place_corner_buttons()
@@ -134,6 +157,15 @@ func _ready() -> void:
 		if not on:
 			_panel.visible = false)
 	_endless_btn.pressed.connect(_on_play_pressed)
+	_zen_btn.pressed.connect(func(): _request_start("zen"))
+	_game.zen_finished.connect(_on_zen_finished)
+	_zen_again.pressed.connect(func():
+		_zen_end.visible = false
+		_game.play_again())
+	_zen_menu.pressed.connect(func():
+		_zen_end.visible = false
+		_game.to_menu()
+		_menu.visible = true)
 	_zone_mode_btn.pressed.connect(func():
 		_menu.visible = false
 		_game.start_game("zone"))
@@ -169,6 +201,9 @@ func _ready() -> void:
 			_show_msg("tap the screen firmly 10 times"))
 	_zone_btn.text = "zone: on" if _game.zone_mode else "zone: off"
 	_zone_btn.pressed.connect(func():
+		if _game.zen_mode:
+			_show_msg("no zone in meditation")
+			return
 		_game.zone_mode = not _game.zone_mode
 		_zone_btn.text = "zone: on" if _game.zone_mode else "zone: off")
 	_test_sound.pressed.connect(func():
@@ -178,17 +213,23 @@ func _ready() -> void:
 
 
 ## ---- 開始 / 教學 ----
-## 第一次按「開始」先看教學，看完（或略過）直接開打；之後就直接開始
 func _on_play_pressed() -> void:
+	_request_start("endless")
+
+
+## 從首頁開始一個模式（endless 一般 | zen 冥想）。
+## 第一次不管按哪一顆都先看教學，看完（或略過）直接開始剛才選的模式；之後就直接開始。
+func _request_start(mode: String) -> void:
+	_pending_mode = mode
 	if not _game.save.tutorial_seen:
 		_tutorial.open(true)
 		return
-	_start_endless()
+	_start(mode)
 
 
-func _start_endless() -> void:
+func _start(mode: String) -> void:
 	_menu.visible = false
-	_game.start_game("endless")
+	_game.start_game(mode)
 
 
 func _on_tutorial_closed(start_game: bool) -> void:
@@ -197,16 +238,32 @@ func _on_tutorial_closed(start_game: bool) -> void:
 		_tutorial_from_settings = false
 		_settings.visible = true
 	if start_game:
-		_start_endless()
+		_start(_pending_mode)
+
+
+## ---- 冥想結束 ----
+func _on_zen_finished(hits: int, seconds: float, _counts: Dictionary) -> void:
+	_judge.text = ""
+	_zen_headline.text = tr("%d hits") % hits
+	var total: int = int(round(seconds))
+	if total >= 60:
+		_zen_time.text = tr("%d min %d s") % [total / 60, total % 60]
+	else:
+		_zen_time.text = tr("%d s") % total
+	_zen_end.visible = true
 
 
 ## ---- 暫停 / 設定 ----
 func _setup_pause_and_settings() -> void:
 	_pause_btn.pressed.connect(func(): _game.pause_game())
 	_pause_resume.pressed.connect(func(): _game.resume_game())
+	## 暫停頁的第二顆按鈕：一般模式是「主選單」；冥想模式是「結束」（去看這次的花與下數）
 	_pause_menu.pressed.connect(func():
-		_game.quit_to_menu()
-		_menu.visible = true)
+		if _game.zen_mode:
+			_game.zen_finish()
+		else:
+			_game.quit_to_menu()
+			_menu.visible = true)
 	_gear_btn.pressed.connect(func():
 		_sync_toggles()
 		_settings.visible = true)
@@ -255,6 +312,22 @@ func _place_corner_buttons() -> void:
 	for b in [_pause_btn, _gear_btn]:
 		b.offset_top = top
 		b.offset_bottom = top + 88.0
+	_fit_menu()
+
+
+## 首頁的內容比畫面高的時候（16:9 的舊手機、平板、電腦瀏覽器），整塊等比例縮小到剛好放得下；
+## 夠長的手機（現在大部分的 iPhone）內容本來就放得下，不受影響。
+## 做法：把 VBox 的版面加大成 1/k 倍，再整個縮小 k 倍，所以縮完的外框和原本一樣寬、一樣貼邊。
+func _fit_menu() -> void:
+	if _menu_covered:
+		return   ## 設定或教學蓋著的時候首頁內容是藏起來的，量不到高度；維持原樣
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var avail := Vector2(vp.x - MENU_SIDE * 2.0, vp.y - MENU_TOP - MENU_BOTTOM)
+	var need: float = _menu_box.get_combined_minimum_size().y
+	var k: float = clampf(avail.y / maxf(1.0, need), 0.75, 1.0)
+	_menu_box.scale = Vector2(k, k)
+	_menu_box.offset_right = avail.x / k + MENU_SIDE - vp.x
+	_menu_box.offset_bottom = avail.y / k + MENU_TOP - vp.y
 
 
 ## 螢幕頂端不能放東西的高度，換算成遊戲畫面的單位
@@ -293,6 +366,24 @@ func _build_sliders() -> void:
 		row.add_child(slider)
 		row.add_child(val_l)
 		_sliders_box.add_child(row)
+		_slider_rows.append([row, p[5] if p.size() > 5 else "", slider, prop, val_l])
+	_refresh_sliders(true)
+
+
+## 開發者面板只列出目前模式用得到的滑桿（全部列出來在 16:9 的螢幕上會超出畫面）。
+## sync = true 時順便把滑桿對齊遊戲現在的數值：有些參數每個模式不一樣（例如起跳速度）。
+func _refresh_sliders(sync: bool) -> void:
+	var mode: String = "zen" if _game.zen_mode else ("zone" if _game.zone_mode else "endless")
+	if not sync and mode == _slider_mode:
+		return
+	_slider_mode = mode
+	_zone_btn.text = "zone: on" if _game.zone_mode else "zone: off"
+	for r in _slider_rows:
+		var tag: String = r[1]
+		(r[0] as Control).visible = tag == "" or tag == mode or (tag == "-zen" and mode != "zen")
+		var slider: HSlider = r[2]
+		slider.set_value_no_signal(_game.get(r[3]))
+		(r[4] as Label).text = _fmt(slider.value)
 
 
 func _refresh_rubber_buttons() -> void:
@@ -308,9 +399,11 @@ func _fmt(v: float) -> String:
 
 
 func _on_judged(grade: String, dt: float, streak: int, score: int) -> void:
-	_judge.text = grade.to_upper()
-	_judge.add_theme_color_override("font_color", GRADE_COLOR[grade])
-	_judge_timer = 0.7
+	## 冥想模式不顯示判定字樣：打得好不好由花的大小來說
+	if not _game.zen_mode:
+		_judge.text = grade.to_upper()
+		_judge.add_theme_color_override("font_color", GRADE_COLOR[grade])
+		_judge_timer = 0.7
 	_last_event = "%s  gap %.0f px  dt %+.0f ms  peak %.1f  swings %d" % [grade, _game.last_gap, dt * 1000.0, _game.last_peak, _game.last_swings]
 
 
@@ -356,9 +449,13 @@ func _process(delta: float) -> void:
 		_menu_covered = covered
 		for c in _menu.get_children():
 			c.visible = not covered
+	if _panel.visible:
+		_refresh_sliders(false)
 	var st: String = _game.state
 	var playing: bool = st == "air" or st == "settle" or st == "ready"
 	_pause.visible = _game.paused
+	if _pause.visible:
+		_pause_menu.text = "END" if _game.zen_mode else "menu"
 	_pause_btn.visible = playing and not _game.paused and not _results.visible and not _menu.visible
 	_countdown.visible = st == "ready" and not _game.paused
 	if _countdown.visible:

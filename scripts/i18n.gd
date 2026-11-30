@@ -19,6 +19,7 @@ const ZH_TW := {
 	"PADDLE": "球拍",
 	"BALL": "球",
 	"PLAY": "開始",
+	"MEDITATE": "冥想",
 	"developer mode": "開發者模式",
 	## 遊戲中
 	"x%d   BEST %d": "x%d   最佳 %d",
@@ -32,6 +33,12 @@ const ZH_TW := {
 	## 暫停
 	"PAUSED": "暫停",
 	"RESUME": "繼續",
+	## 冥想
+	"END": "結束",
+	"%d hits": "拍了 %d 下",
+	"%d min %d s": "%d 分 %d 秒",
+	"%d s": "%d 秒",
+	"AGAIN": "再來一次",
 	## 設定
 	"SETTINGS": "設定",
 	"SOUND": "音效",
