@@ -1,6 +1,6 @@
 # PinLinPanLan（PLPL）— 專案交接文件
 
-> 截至 2026-11-06 的完整現況。給接手的人或 AI（Codex 等）快速理解專案用。
+> 截至 2026-11-30 的完整現況。給接手的人或 AI（Codex 等）快速理解專案用。
 > 原型代號 Papapa，GitHub repo：`Xionday/Papapa`（目前為**公開** repo）。
 
 ---
@@ -18,6 +18,7 @@
 | 真的揮手機 | 用加速度計偵測「往上揮」，不是點螢幕 |
 | 判定環 | 球從最高點開始，一個圓環從螢幕外等速收縮，落地瞬間貼住球，像音遊的 approach circle |
 | 傾斜控制 | 手機傾斜決定球往哪邊飄，撞到螢幕邊緣會反彈 |
+| 摸得到的球 | 原生版：擊球震動分級、撞牆隨速度震、首頁的球滾動時有細細的觸感 |
 
 ---
 
@@ -26,14 +27,14 @@
 | 項目 | 內容 |
 |---|---|
 | 引擎 | Godot **4.7.2**，GDScript，GL Compatibility 渲染器 |
-| 畫面 | 直式 720×1280，`canvas_items` 縮放 |
+| 畫面 | 直式 720×1280，`canvas_items` 縮放、`expand`（長螢幕會往上下延伸） |
 | Web 測試版 | 單執行緒 Web 匯出 → GitHub Actions → GitHub Pages：`https://xionday.github.io/Papapa/`（push 到 main 自動部署） |
 | 原生 iOS | `export_presets.cfg` 裡的 iOS preset，只匯出 Xcode 專案，再用 Xcode 簽章安裝。Bundle ID `com.allanluo.pinlinpanlan`、最低 iOS 16 |
-| 本機開啟 | Godot 4.7.2 開 `project.godot`。感測器在編輯器裡永遠是 0，手感一定要在實機測 |
+| 本機開啟 | Godot 4.7.2 開 `project.godot`。感測器在編輯器裡永遠是 0，手感與震動一定要在實機測 |
 
-**更新 iOS 版的流程**：`git pull` → Godot「專案 → 匯出 → iOS → 匯出專案…」覆蓋 `build/ios/` → Xcode 打開 `build/ios/PinLinPanLan.xcodeproj` → ▶。免費 Apple ID 簽章 7 天到期。
+**更新 iOS 版的流程**：`git pull` → Godot「專案 → 匯出 → iOS → 匯出專案…」覆蓋 `build/ios/` → Xcode 打開 `build/ios/PinLinPanLan.xcodeproj` → ▶。免費 Apple ID 簽章 7 天到期。只要 Bundle ID 不變、沒有刪 App，重裝不會洗掉存檔。
 
-> 注意：repo 裡 `export_presets.cfg` 的 iOS preset 是 `com.xionday.pinlinpanlan` 且 Team ID 空白；實際能裝機的值（Team ID、`com.allanluo.pinlinpanlan`）是在 Allan 的 Mac 本機 Godot 裡改的，沒有 commit。
+> 注意：repo 裡 `export_presets.cfg` 的 iOS preset 是 `com.xionday.pinlinpanlan` 且 Team ID 空白；實際能裝機的值（Team ID、`com.allanluo.pinlinpanlan`）是在 Allan 的 Mac 本機 Godot 裡改的，沒有 commit。**不要 commit 對這個檔的修改**，否則他 `git pull` 會衝突。
 
 ---
 
@@ -42,18 +43,23 @@
 | 路徑 | 作用 |
 |---|---|
 | `project.godot` | 專案設定：名稱、解析度、開啟加速度計/重力/陀螺儀 |
-| `scenes/main.tscn` | 唯一場景：Main(game.gd) + SensorBridge + Sfx + HUD(選單、結算、除錯面板) |
-| `scripts/game.gd` | **核心**：球的物理、揮擊偵測、判定、計分、連擊特效、所有 `_draw` 繪製 |
-| `scripts/sensor_bridge.gd` | 統一的感測器入口。Web 讀 `window.papapaMotion`，原生讀 `Input.get_accelerometer/get_gravity`；也包震動 |
-| `scripts/hud.gd` | 選單、結算畫面、判定字樣、開發者模式（除錯數值、tune 滑桿、測試鈕） |
+| `scenes/main.tscn` | 唯一場景：Main(game.gd) + SensorBridge + Sfx + HUD（首頁、結算、暫停、設定、教學、除錯面板） |
+| `scripts/game.gd` | **核心**：球的物理、揮擊偵測、判定、計分、連擊特效、觸覺、暫停、所有 `_draw` 繪製 |
+| `scripts/sensor_bridge.gd` | 統一的感測器與震動入口。Web 讀 `window.papapaMotion`，原生讀 `Input`；`buzz(強度, 毫秒)` 包住兩邊的震動 |
+| `scripts/hud.gd` | 首頁、結算、暫停、設定、判定字樣、開發者模式（除錯數值、tune 滑桿、測試鈕） |
+| `scripts/save_data.gd` | 存檔（`user://plpl_save.cfg`）：最佳成績、外觀、音效/震動、看過教學 |
+| `scripts/i18n.gd` | **所有中文介面文字**（英文原文 → 繁中）＋ 掛上中文字型 |
+| `scripts/tutorial.gd`、`tutorial_view.gd` | 三步教學的流程與動畫示意圖（純程式繪製，沒有圖檔） |
+| `scripts/toggle_switch.gd`、`glyph_icon.gd` | 自繪的開關、暫停與齒輪圖示 |
 | `scripts/sfx.gd` | 程式合成音效（沒有音檔）：perfect / good / bad / miss / stop / tick / wall / zone |
 | `scripts/paddle_icon.gd` | 選單裡的小球拍、小球示意圖（程式繪製） |
 | `scripts/logo_mark.gd` | 首頁標誌：有 `assets/logo.png` 就顯示，沒有就畫佔位版 |
-| `shaders/frosted.gdshader` | 首頁與結算頁的毛玻璃（16 點取樣模糊，不用 mipmap，Web 才不會黑畫面） |
-| `web/motion.js` | 瀏覽器端：iOS 動作感測器授權跳窗、DeviceMotion 監聽、iOS 正負號修正 |
-| `assets/` | `logo.png`（1024 圓角透明）、`icon_1024.png`（iOS 圖示，不透明）、`LOGO_PROMPT.md`（生成指令） |
+| `shaders/frosted.gdshader` | 毛玻璃（16 點取樣模糊，不用 mipmap，Web 才不會黑畫面） |
+| `web/motion.js` | 瀏覽器端：iOS 動作感測器授權跳窗、DeviceMotion 監聽、iOS 正負號修正、分頁切到背景的偵測、`navigator.vibrate` |
+| `assets/` | `logo.png`、`icon_1024.png`、`LOGO_PROMPT.md`；`fonts/` = 子集化的 Noto Sans TC Bold（25 KB）＋ 授權 `OFL.txt` |
+| `tools/build_font.py` | 重新產生／檢查中文字型子集（見 5.3） |
 | `tests/` | headless 模擬與離線渲染腳本（見第 8 節） |
-| `.github/workflows/deploy.yml` | push main → 下載 Godot 4.7.2 headless → 匯出 Web → 部署 Pages |
+| `.github/workflows/deploy.yml` | push main → 檢查字型沒缺字 → 下載 Godot 4.7.2 headless → 匯出 Web → 部署 Pages |
 
 ---
 
@@ -81,14 +87,14 @@
 
 判定環半徑 = 球「目前」的半徑 + gap，gap 從最高點開始等速縮到 0（落地）。揮擊那一刻的 gap 決定等級：
 
-| gap (px) | 判定 | 約落地前 | 起跳速度 | 分數 |
-|---|---|---|---|---|
-| ≤ 70（含落地後 80 ms 寬限） | PERFECT | 60 ms | 全力 | +3 |
-| ≤ 200 | GOOD | 175 ms | ×0.9 | +1 |
-| ≤ 380 | BAD | 330 ms | ×0.6（累乘） | 0 |
-| 更遠或沒揮 | MISS | — | ×0.6 | 0 |
+| gap (px) | 判定 | 約落地前 | 起跳速度 | 分數 | 震動強度 |
+|---|---|---|---|---|---|
+| ≤ 70（含落地後 80 ms 寬限） | PERFECT | 60 ms | 全力 | +3 | 1.0 |
+| ≤ 200 | GOOD | 175 ms | ×0.9 | +1 | 0.6 |
+| ≤ 380 | BAD | 330 ms | ×0.6（累乘） | 0 | 0.3 |
+| 更遠或沒揮 | MISS | — | ×0.6 | 0 | 0.2 |
 
-**連續 2 次 BAD/MISS → 球停住，回合結束**，顯示結算畫面。
+**連續 2 次 BAD/MISS → 球停住，回合結束**（三連震），顯示結算畫面。
 
 ### 4.4 物理
 
@@ -99,11 +105,50 @@
 | `wall_bounce` | 0.6（撞螢幕邊緣的反彈係數） |
 | `show_height` | 0.6 m（球低於這高度才畫出來） |
 | 球半徑 | 落地 46 px，最高 120 px |
-| 時鐘 | `_game_time` 累加 delta，不用壁鐘（模擬與暫停才正確） |
+| 時鐘 | `_game_time` 累加 delta，不用壁鐘（模擬與暫停才正確）；單幀最多推進 `MAX_FRAME` = 0.1 秒 |
 
 ### 4.5 手機位移（目前**關閉**，`move_enabled = false`）
 
 衝量法：水平加速度低通 → 死區 0.7 → 積分成速度 → 連續安靜 0.15 秒歸零（ZUPT）→ 乘 px_per_m（由螢幕實體寬度 7 cm 算出，約 10300）。已知限制：慢於 1 秒的移動不會起步，球不可能真正「釘在世界」。見第 6 節。
+
+### 4.6 觸覺回饋（2026-11-30 新增）
+
+統一走 `sensor_bridge.gd` 的 `buzz(strength 0~1, ms, texture)`：
+
+| 平台 | 行為 |
+|---|---|
+| 原生 iOS | `Input.vibrate_handheld(ms, strength)` → Godot 用 Core Haptics 的連續事件，強度 = `HapticIntensity`（依據：Godot 4.7.2 原始碼 `drivers/apple_embedded/apple_embedded.mm` 的 `vibrate_haptic_engine`） |
+| Web（Android Chrome 等） | `navigator.vibrate` 沒有強度，改用長短表示強弱；滾動細震（`texture = true`）不做，因為沒有強度可調，密集觸發會變成一直嗡嗡叫 |
+| iOS 的瀏覽器 | 完全不能震（見第 6 節），設定頁會顯示「這個瀏覽器不支援震動」 |
+
+| 回饋 | 規則 | 參數 |
+|---|---|---|
+| 擊球 | 一下，強度依判定（見 4.3 的表） | `haptic_perfect/good/bad/miss`，長度 `HIT_MS` |
+| 回合結束 | 三連震，每下 0.8 | `_end_round` |
+| 撞牆（遊戲中、首頁球） | 強度 = `haptic_wall` ×（0.35 ~ 1.0），隨撞上去那一刻垂直牆面的速度 | `haptic_wall` 0.8、`haptic_wall_ref` 700、`haptic_idle_wall_ref` 1400 px/s |
+| 滾動（首頁／結算頁的球） | 每滾過 `haptic_roll_step` px 震一下 → 滾越快越密；強度也隨速度增加；每秒最多 24 下 | `haptic_roll` 0.4、`haptic_roll_step` 56、`haptic_roll_ref` 1200、`haptic_roll_min_speed` 60 |
+
+首頁的球有「靠著牆」的判斷（`_idle_rebound`）：手機立著拿時球被傾斜壓在下緣，那不是撞牆，不彈也不震。
+
+**這些數值都是還沒摸過實機的初值**。tune 面板有三支滑桿（haptic roll strength / haptic roll step px / haptic wall strength）可以現場調，`test haptic` 鈕會依序震 PERFECT → GOOD → BAD。
+
+### 4.7 暫停（2026-11-30 新增）
+
+| 情況 | 行為 |
+|---|---|
+| 按右上角暫停鈕 | `pause_game()`：`paused = true`，整個模擬凍結，暫停中的晃動不記進揮擊歷史 |
+| App 切到背景／來電／拉下通知中心 | `_notification` 收到 `APPLICATION_PAUSED`、`APPLICATION_FOCUS_OUT`、`WM_WINDOW_FOCUS_OUT` → 自動暫停並存檔 |
+| Web 分頁切走 | `motion.js` 聽 `visibilitychange`、`pagehide`、`blur`，把次數記在 `papapaMotion.hidden`；回來的第一幀 GDScript 讀到就暫停 |
+| 按「繼續」 | `resume_game()`：state 進 `ready`，球放回拍面、倒數 3-2-1（`resume_countdown` 1.8 秒），再用**這一球原本的力道**重新彈起；分數與連擊保留 |
+| 球已落地、寬限中按暫停 | 先結算那一球再暫停 |
+
+已知取捨：暫停等於「這一球重來」，理論上可以靠暫停躲掉一次失誤。之後如果做排行榜要處理（例如暫停後那一球不計分）。
+
+### 4.8 存檔（2026-11-30 新增）
+
+`scripts/save_data.gd`，`ConfigFile` 存在 `user://plpl_save.cfg`（原生 = App 文件夾，Web = IndexedDB）。內容：最佳分數、最佳連擊、拍面、球色、音效開關、震動開關、看過教學。回合結束、改外觀、改設定、暫停與切到背景時寫入；內容沒變就不寫。讀檔時每個值都檢查範圍，壞檔等同沒有存檔。
+
+用 `godot -s tests/…` 跑測試時完全不讀不寫存檔（除非測試自己設 `SaveData.override_path`）。
 
 ---
 
@@ -113,7 +158,7 @@
 |---|---|
 | 背景 | 拍面色：紅 / 黑 / flip（每次拍到球後 0.5 秒換面） |
 | 球 | 乒乓黃（預設）或白 |
-| 置中計數 | 大數字 = 分數（半透明、壓在球之下），小字 `x連擊  BEST 分數` |
+| 置中計數 | 大數字 = 分數（半透明、壓在球之下），小字 `x連擊  最佳 分數` |
 | 判定環 | 白線 6 px ＋極淡暗邊 |
 | PERFECT | 金環從球擴大到 130 px，線淡掉的同時碎成 72 個光點往外飄散 |
 | 撞牆 | 沿整個螢幕外框跑的雷射光，從撞點往兩側擴散、轉角自然繞過、漸暗 |
@@ -122,15 +167,30 @@
 | 連擊 30+ | 波浪轉金黃 |
 | 連擊 40+ | 小火 |
 | 連擊 50+ | 大火＋球帶光暈 |
-| 首頁／結算頁 | 一顆球隨傾斜在桌面滾動，上面蓋毛玻璃 |
-| 震動 | 原生 iOS 用 `Input.vibrate_handheld`；**iOS Web 版無法震動**（見第 6 節） |
+| 首頁／結算頁 | 一顆球隨傾斜在桌面滾動，上面蓋毛玻璃；滾動與撞牆有觸覺 |
+| 右上角按鈕 | 首頁 = 設定（齒輪）、遊戲中 = 暫停；依系統回報的安全區往下讓出瀏海／動態島（`hud.gd` 的 `_safe_top`，還沒有實機確認位置） |
 
-### 畫面流程
+### 5.1 畫面流程
 
-1. （僅 iOS Web）感測器授權跳窗 → ENABLE MOTION
-2. 首頁：PLPL 標誌、標題 PinLinPanLan、BEST、選拍面／球、PLAY、developer mode 開關
-3. 遊戲中
-4. 結算：結束原因、本局分數、BEST（破紀錄顯示 NEW BEST）、PERFECT/GOOD/BAD/MISS 四欄、PLAY AGAIN / menu
+1. （僅 iOS Web）感測器授權跳窗 →「啟用動作感測」
+2. 首頁：PLPL 標誌、標題 PinLinPanLan、最佳成績、選拍面／球、「開始」、開發者模式開關、右上角設定
+3. **第一次**按「開始」→ 三步教學（平舉手機 → 看白環收合 → 往上揮），看完或略過就直接開打；之後不再出現
+4. 遊戲中（右上角暫停）→ 暫停頁（音效／震動開關、繼續、主選單）→ 倒數 → 繼續
+5. 結算：結束原因、本局分數、最佳（破紀錄顯示「新紀錄！」，平紀錄不算）、PERFECT/GOOD/BAD/MISS 四欄、再來一局／主選單
+6. 設定頁：音效、震動、玩法教學（可重看）
+
+### 5.2 文字與語言
+
+- 場景與程式裡一律寫**英文原文**，同時是翻譯的 key；`scripts/i18n.gd` 的 `ZH_TW` 字典把它換成繁中（用 Godot 內建的 `Translation`：Label/Button 自動翻，程式組字串的地方用 `tr()`）。
+- 目前固定顯示繁中。之後要英文或跟著系統語言，改 `i18n.gd` 裡的 `TranslationServer.set_locale(...)` 即可。
+- 判定字樣 PERFECT / GOOD / BAD / MISS、標題 PinLinPanLan、開發者面板維持英文。
+- 多行文字自己放 `\n` 斷行，不依賴自動換行，各平台的斷行結果才會一致。
+
+### 5.3 中文字型
+
+- `assets/fonts/NotoSansTC-Bold-subset.otf`：Noto Sans CJK TC Bold 的子集，只有介面用到的 137 個字，25 KB。授權 SIL OFL 1.1（可商用、可內嵌、可子集化；授權全文在 `assets/fonts/OFL.txt`）。
+- 掛成 Godot 預設字型的**後備字型**（`i18n.gd` 的 `_install_font`）：英文與數字維持原本的樣子，只有中文用它。
+- **加了新的中文字之後一定要重跑 `python3 tools/build_font.py`**（需要 `pip install fonttools`；會自動下載來源字型），再把 `assets/fonts/` 一起 commit。沒重跑的話新字會顯示成方框；`python3 tools/build_font.py --check` 會抓出來，CI 部署前也會跑這個檢查，缺字就不部署。
 
 ---
 
@@ -146,6 +206,7 @@
 | 峰值時刻判定 | 改掉 | 揮擊後手的回彈會被當成第二次揮擊，BAD 時機會被判成 PERFECT |
 | 球自動回螢幕中心 | 拿掉 | 玩家要自己控制球留在畫面內 |
 | 光圈模式（zone mode） | 暫停，選單已隱藏 | 依賴位移，位移精度不夠；程式碼還在 |
+| 瞄準框式的判定環 | 改掉 | Allan 覺得醜，用回單純的白線加粗 |
 
 ---
 
@@ -155,6 +216,7 @@
 - 平放靜止時 Safari 回報重力 z = −9.69（取負前）
 - 隨手往上揮峰值約 18 m/s²；正常遊玩揮擊峰值平均 7 m/s²
 - 舊時間判定下，揮擊中位數穩定落在落地前 33–58 ms（已改為距離判定，此數據供參考）
+- 觸覺（4.6）的數值**還沒有實機回饋**
 
 ---
 
@@ -163,15 +225,23 @@
 | 腳本 | 指令 | 用途 |
 |---|---|---|
 | `tests/sim_judge.gd` | `godot --headless --path . -s tests/sim_judge.gd` | 在指定 gap 揮擊，驗證判定、最後一次為準、亂晃、真實揮擊波形（含回彈） |
-| `tests/sim_game.gd` | 同上 | 整場景位移模擬 |
+| `tests/sim_pause.gd` | 同上 | 暫停凍結、倒數後重新彈起、寬限中暫停先結算、切到背景自動暫停、單幀時間上限 |
+| `tests/sim_save.gd` | 同上 | 存檔：重開後成績／外觀／設定都在、平紀錄不算新紀錄、打到一半切背景也存、壞檔不帶壞資料 |
+| `tests/sim_haptic.gd` | 同上 | 觸覺邏輯：擊球分級、三連震、撞牆隨速度、滾動越快越密、靠牆不亂震、開關 |
+| `tests/sim_game.gd` | 同上 | 整場景位移模擬（位移功能目前關閉，數字都是 0） |
 | `tests/sim_move.gd` | 同上 | 位移模型參數比較 |
-| `tests/render_ui.gd` | `xvfb-run godot --path . --rendering-driver opengl3 -s tests/render_ui.gd` | 離線渲染選單、遊戲、結算到 `build/ui_*.png` |
+| `tools/build_font.py` | `python3 tools/build_font.py --check` | 中文字型子集有沒有缺字 |
+| `tests/render_screens.gd` | `xvfb-run -a godot --path . --rendering-driver opengl3 -s tests/render_screens.gd -- 720x1560` | 離線渲染首頁、設定、教學三步、遊戲、暫停、倒數、結算到 `build/screen_*.png` |
+| `tests/render_ui.gd` | 同上（不用最後的尺寸參數） | 選單、遊戲、結算到 `build/ui_*.png` |
 | `tests/render_judge.gd` | 同上 | 四個判定門檻當下的畫面 |
 | `tests/render_perfect.gd` | 同上 | PERFECT 特效三個時間點 |
 | `tests/render_combo.gd` | 同上 | 五個連擊階段 |
 | `tests/render_wall.gd` | 同上 | 撞牆雷射光 |
 
-render 類腳本不能 `--headless`，需要虛擬顯示（xvfb）。
+- `sim_pause`、`sim_save`、`sim_haptic` 有任何一項不過，結束碼是 1。
+- render 類腳本不能 `--headless`，需要虛擬顯示（xvfb）。
+- headless 沒有真正的視窗，畫面大小是 1280×1280 而不是 720×1280；測試裡要用 `get_viewport_rect()` 算位置，不要寫死。
+- Web 版另外用 Playwright + Chromium（`--use-gl=angle --use-angle=swiftshader`）實際跑過：授權跳窗、中文字型、教學、暫停、分頁切走自動暫停、重新整理後存檔還在。這些腳本沒有放進 repo。
 
 ---
 
@@ -179,12 +249,13 @@ render 類腳本不能 `--headless`，需要虛擬顯示（xvfb）。
 
 | 類別 | 項目 |
 |---|---|
-| 遊戲 | 開場教學（審核人員要看得懂體感操作）、設定頁（音效／震動開關）、暫停、切到背景自動暫停、最佳成績存檔（Web 用 localStorage、原生用檔案） |
-| 介面 | HUD 文字目前全英文；要中文需打包子集化的 Noto Sans TC |
-| 觸覺 | 原生版滾動與撞牆的觸覺回饋（強度隨速度） |
+| 觸覺 | 實機試 4.6 的初值並調整（滾動的強度與密度最需要試） |
 | 延遲 | dev 面板的 latency test 還沒收到實測數據 |
 | 上架 | Apple Developer Program、截圖、描述、隱私權政策網址、隱私標籤、TestFlight |
+| 上架 | App 內的授權頁：Godot（MIT）與 Noto Sans TC（OFL）都要求隨附授權聲明 |
+| 暫停 | 暫停可以重來一球（4.7 的已知取捨），做排行榜前要處理 |
 | repo | 目前公開；上架前考慮改私人（Web 測試版會停掉，除非升級 GitHub Pro） |
+| Android | 從未測過；原生震動需要在匯出設定開 VIBRATE 權限 |
 
 ## 10. 討論中的方向（未決定）
 
@@ -200,4 +271,6 @@ render 類腳本不能 `--headless`，需要虛擬顯示（xvfb）。
 - Allan 以繁體中文溝通，偏好表格式整理、事實要附來源。
 - 沒有明確指示要做的東西，不要自己動手做；想做先提議。
 - 所有手感參數都用 `@export`，改值前先在 tune 面板試。
-- 改判定或位移邏輯後，先跑 `tests/sim_judge.gd` 和 `tests/sim_game.gd` 再推。
+- 改判定、暫停、存檔、觸覺邏輯後，先跑第 8 節對應的 `sim_*` 測試再推。
+- 介面文字只改 `scripts/i18n.gd`；有新的中文字就重跑 `tools/build_font.py`。
+- 不要 commit `export_presets.cfg` 的修改（見第 2 節）。

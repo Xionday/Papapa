@@ -12,9 +12,23 @@
     interval: 0,         // 瀏覽器回報的取樣間隔 ms
     hz: 0,               // 實測每秒事件數
     seq: 0,              // 每次事件 +1，GDScript 用來判斷有沒有新資料
+    hidden: 0,           // 分頁每被切到背景一次 +1，GDScript 看到數字變了就自動暫停
     ua: navigator.userAgent
   };
   window.papapaMotion = M;
+
+  // 切到背景：瀏覽器在背景時不跑畫面，遊戲時間會停在那一刻，回來的第一幀才會繼續。
+  // 這裡只記「發生過」，由 GDScript 在回來的那一幀讀到並暫停。三個事件都聽，因為各家手機瀏覽器給的不一樣。
+  var lastHiddenAt = 0;
+  function markHidden() {
+    var now = Date.now();
+    if (now - lastHiddenAt < 500) return; // 同一次切換會連發好幾個事件，只算一次
+    lastHiddenAt = now;
+    M.hidden++;
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) markHidden(); });
+  window.addEventListener("pagehide", markHidden);
+  window.addEventListener("blur", markHidden);
 
   // iOS Safari 回傳的加速度正負號與 W3C 規格相反（規格：平放時 accelerationIncludingGravity.z ≈ +9.8，
   // iOS 給 −9.8）。這裡把 iOS 的兩組向量取負，讓 GDScript 永遠收到規格慣例的值。
@@ -55,13 +69,13 @@
   function setMsg(t) { if (msgEl) msgEl.textContent = t; }
 
   function request() {
-    if (typeof DeviceMotionEvent === "undefined") { M.status = "unsupported"; setMsg("This device has no motion sensors."); return; }
+    if (typeof DeviceMotionEvent === "undefined") { M.status = "unsupported"; setMsg("這台裝置沒有動作感測器。"); return; }
     if (typeof DeviceMotionEvent.requestPermission === "function") {
       M.status = "requesting";
       DeviceMotionEvent.requestPermission().then(function (res) {
         if (res === "granted") start();
-        else { M.status = "denied"; setMsg("Motion access was denied. Reload the page and allow it, or enable it in Settings › Safari › Motion & Orientation Access."); }
-      }).catch(function () { M.status = "denied"; setMsg("Could not request motion access. Reload and try again."); });
+        else { M.status = "denied"; setMsg("動作存取被拒絕了。請把這個分頁關掉再重新打開，跳出詢問時按「允許」。"); }
+      }).catch(function () { M.status = "denied"; setMsg("沒辦法要求動作存取，請重新整理頁面再試一次。"); });
     } else {
       start();
     }
@@ -76,7 +90,7 @@
     css.textContent = [
       "#plpl-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;",
       "background:rgba(28,22,22,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);",
-      "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;transition:opacity .35s ease}",
+      "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei','Segoe UI',Roboto,sans-serif;transition:opacity .35s ease}",
       "#plpl-gate .card{width:min(86vw,420px);background:#2b2425;border:1px solid rgba(255,255,255,.12);border-radius:28px;",
       "padding:36px 28px 28px;text-align:center;color:#fff2d9;box-shadow:0 20px 60px rgba(0,0,0,.45)}",
       "#plpl-gate .mark{width:84px;height:84px;margin:0 auto 18px;border-radius:22px;background:#fff2d9;position:relative}",
@@ -97,8 +111,8 @@
       '<div class="card">' +
       '<div class="mark"><div class="p"></div><div class="h"></div><div class="b"></div></div>' +
       '<h1>PinLinPanLan</h1>' +
-      '<p>This game uses your phone\'s motion sensors as the paddle.<br>Allow motion access to play.</p>' +
-      '<button type="button">ENABLE MOTION</button>' +
+      '<p>這個遊戲把手機當成球拍，<br>需要讀取手機的動作感測器才能玩。</p>' +
+      '<button type="button">啟用動作感測</button>' +
       '<div class="msg"></div></div>';
     document.body.appendChild(overlay);
     btn = overlay.querySelector("button");
@@ -133,17 +147,9 @@
     H.mode = "web-none";
   }
 
-  // count: 連點幾下；gap: 間隔 ms
-  H.tap = function (count, gap) {
-    count = count || 1; gap = gap || 70;
-    if (H.mode === "vibrate") { var p = []; for (var i = 0; i < count; i++) { p.push(30); p.push(gap); } navigator.vibrate(p); return; }
-    if (H.mode !== "switch") return; // web-none：什麼都不做
-    var n = 0;
-    (function step() {
-      swLabel.click();
-      n++;
-      if (n < count) setTimeout(step, gap);
-    })();
+  // 單發震動 ms 毫秒。只有支援 navigator.vibrate 的瀏覽器（Android Chrome 等）會震；沒有強度可調。
+  H.buzz = function (ms) {
+    if (H.mode === "vibrate") navigator.vibrate(Math.max(1, ms | 0));
   };
 
   // 除錯：把真正的 switch 顯示在左下角，讓使用者親手點，確認 iOS 到底會不會給觸覺

@@ -23,6 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 中文字型只打包「介面有用到的字」。這一步確認沒有缺字（缺字會顯示成方框）；
+      # 缺了就讓部署失敗並印出是哪幾個字，修法：python3 tools/build_font.py 後把 assets/fonts/ 一起 commit。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the bundled Chinese font covers every character the UI uses
+        run: |
+          pip install --quiet fonttools
+          python tools/build_font.py --check
+
       - name: Cache Godot binary and web export templates
         id: cache-godot
         uses: actions/cache@v4

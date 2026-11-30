@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/sensor_bridge.gd" id="2_sensor"]
@@ -7,6 +7,10 @@
 [ext_resource type="Script" path="res://scripts/paddle_icon.gd" id="5_icon"]
 [ext_resource type="Shader" path="res://shaders/frosted.gdshader" id="6_frost"]
 [ext_resource type="Script" path="res://scripts/logo_mark.gd" id="7_logo"]
+[ext_resource type="Script" path="res://scripts/glyph_icon.gd" id="8_glyph"]
+[ext_resource type="Script" path="res://scripts/toggle_switch.gd" id="9_toggle"]
+[ext_resource type="Script" path="res://scripts/tutorial.gd" id="10_tutorial"]
+[ext_resource type="Script" path="res://scripts/tutorial_view.gd" id="11_tview"]
 
 [sub_resource type="StyleBoxLine" id="sep_line"]
 color = Color(1, 1, 1, 0.12)
@@ -603,3 +607,423 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.45)
 theme_override_font_sizes/font_size = 22
 text = "developer mode"
+
+[node name="Gear" type="Button" parent="HUD/Menu"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -112.0
+offset_top = 28.0
+offset_right = -24.0
+offset_bottom = 116.0
+grow_horizontal = 0
+focus_mode = 0
+flat = true
+
+[node name="Icon" type="Control" parent="HUD/Menu/Gear"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("8_glyph")
+glyph = "gear"
+
+[node name="PauseBtn" type="Button" parent="HUD"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -112.0
+offset_top = 28.0
+offset_right = -24.0
+offset_bottom = 116.0
+grow_horizontal = 0
+focus_mode = 0
+flat = true
+
+[node name="Icon" type="Control" parent="HUD/PauseBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("8_glyph")
+glyph = "pause"
+
+[node name="Countdown" type="Label" parent="HUD"]
+visible = false
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 0.76
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 0.95)
+theme_override_font_sizes/font_size = 280
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Pause" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="HUD/Pause"]
+material = SubResource("frost_results")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Pause"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = 120.0
+offset_right = -48.0
+offset_bottom = -80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="SpacerA" type="Control" parent="HUD/Pause/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Title" type="Label" parent="HUD/Pause/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 1)
+theme_override_font_sizes/font_size = 72
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="SpacerT" type="Control" parent="HUD/Pause/VBox"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/Pause/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("card_bg")
+
+[node name="CardV" type="VBoxContainer" parent="HUD/Pause/VBox/Card"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SoundRow" type="HBoxContainer" parent="HUD/Pause/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="L" type="Label" parent="HUD/Pause/VBox/Card/CardV/SoundRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.88)
+theme_override_font_sizes/font_size = 32
+text = "SOUND"
+
+[node name="Toggle" type="Button" parent="HUD/Pause/VBox/Card/CardV/SoundRow"]
+custom_minimum_size = Vector2(112, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+flat = true
+script = ExtResource("9_toggle")
+
+[node name="Sep" type="HSeparator" parent="HUD/Pause/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 12
+theme_override_styles/separator = SubResource("sep_line")
+
+[node name="HapticRow" type="HBoxContainer" parent="HUD/Pause/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="L" type="Label" parent="HUD/Pause/VBox/Card/CardV/HapticRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.88)
+theme_override_font_sizes/font_size = 32
+text = "VIBRATION"
+
+[node name="Toggle" type="Button" parent="HUD/Pause/VBox/Card/CardV/HapticRow"]
+custom_minimum_size = Vector2(112, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+flat = true
+script = ExtResource("9_toggle")
+
+[node name="SpacerB" type="Control" parent="HUD/Pause/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Resume" type="Button" parent="HUD/Pause/VBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_hover_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_pressed_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_focus_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("btn_primary")
+theme_override_styles/hover = SubResource("btn_primary")
+theme_override_styles/pressed = SubResource("btn_primary")
+theme_override_styles/focus = SubResource("btn_primary")
+text = "RESUME"
+
+[node name="Menu" type="Button" parent="HUD/Pause/VBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 0.8)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("btn_ghost")
+theme_override_styles/hover = SubResource("btn_ghost")
+theme_override_styles/pressed = SubResource("btn_ghost")
+theme_override_styles/focus = SubResource("btn_ghost")
+text = "menu"
+
+[node name="Settings" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="HUD/Settings"]
+material = SubResource("frost_results")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Settings"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = 120.0
+offset_right = -48.0
+offset_bottom = -80.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="SpacerA" type="Control" parent="HUD/Settings/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Title" type="Label" parent="HUD/Settings/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 1)
+theme_override_font_sizes/font_size = 72
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="SpacerT" type="Control" parent="HUD/Settings/VBox"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/Settings/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("card_bg")
+
+[node name="CardV" type="VBoxContainer" parent="HUD/Settings/VBox/Card"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SoundRow" type="HBoxContainer" parent="HUD/Settings/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="L" type="Label" parent="HUD/Settings/VBox/Card/CardV/SoundRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.88)
+theme_override_font_sizes/font_size = 32
+text = "SOUND"
+
+[node name="Toggle" type="Button" parent="HUD/Settings/VBox/Card/CardV/SoundRow"]
+custom_minimum_size = Vector2(112, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+flat = true
+script = ExtResource("9_toggle")
+
+[node name="Sep" type="HSeparator" parent="HUD/Settings/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 12
+theme_override_styles/separator = SubResource("sep_line")
+
+[node name="HapticRow" type="HBoxContainer" parent="HUD/Settings/VBox/Card/CardV"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="L" type="Label" parent="HUD/Settings/VBox/Card/CardV/HapticRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.88)
+theme_override_font_sizes/font_size = 32
+text = "VIBRATION"
+
+[node name="Toggle" type="Button" parent="HUD/Settings/VBox/Card/CardV/HapticRow"]
+custom_minimum_size = Vector2(112, 60)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+flat = true
+script = ExtResource("9_toggle")
+
+[node name="HapticNote" type="Label" parent="HUD/Settings/VBox/Card/CardV"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.5)
+theme_override_font_sizes/font_size = 22
+text = "Vibration isn't supported in this browser"
+
+[node name="HowTo" type="Button" parent="HUD/Settings/VBox"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 0.8)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("btn_ghost")
+theme_override_styles/hover = SubResource("btn_ghost")
+theme_override_styles/pressed = SubResource("btn_ghost")
+theme_override_styles/focus = SubResource("btn_ghost")
+text = "HOW TO PLAY"
+
+[node name="SpacerB" type="Control" parent="HUD/Settings/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Done" type="Button" parent="HUD/Settings/VBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_hover_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_pressed_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_focus_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("btn_primary")
+theme_override_styles/hover = SubResource("btn_primary")
+theme_override_styles/pressed = SubResource("btn_primary")
+theme_override_styles/focus = SubResource("btn_primary")
+text = "DONE"
+
+[node name="Tutorial" type="Control" parent="HUD"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("10_tutorial")
+
+[node name="Dim" type="ColorRect" parent="HUD/Tutorial"]
+material = SubResource("frost_results")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Tutorial"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 44.0
+offset_top = 110.0
+offset_right = -44.0
+offset_bottom = -70.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Header" type="Label" parent="HUD/Tutorial/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.55)
+theme_override_font_sizes/font_size = 24
+text = "HOW TO PLAY"
+horizontal_alignment = 1
+
+[node name="View" type="Control" parent="HUD/Tutorial/VBox"]
+custom_minimum_size = Vector2(0, 480)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("11_tview")
+
+[node name="Title" type="Label" parent="HUD/Tutorial/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.85, 1)
+theme_override_font_sizes/font_size = 60
+text = "Hold it flat"
+horizontal_alignment = 1
+
+[node name="Body" type="Label" parent="HUD/Tutorial/VBox"]
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.78)
+theme_override_font_sizes/font_size = 28
+text = ""
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="HUD/Tutorial/VBox"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+
+[node name="Next" type="Button" parent="HUD/Tutorial/VBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_hover_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_pressed_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_colors/font_focus_color = Color(0.2, 0.16, 0.1, 1)
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("btn_primary")
+theme_override_styles/hover = SubResource("btn_primary")
+theme_override_styles/pressed = SubResource("btn_primary")
+theme_override_styles/focus = SubResource("btn_primary")
+text = "NEXT"
+
+[node name="Skip" type="Button" parent="HUD/Tutorial/VBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 1, 1, 0.8)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("btn_ghost")
+theme_override_styles/hover = SubResource("btn_ghost")
+theme_override_styles/pressed = SubResource("btn_ghost")
+theme_override_styles/focus = SubResource("btn_ghost")
+text = "SKIP"

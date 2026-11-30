@@ -1,5 +1,6 @@
 extends CanvasLayer
-## HUD：連擊(小、上)、分數(大)、判定字樣、除錯數值、參數滑桿。文字先用英文（Web 版沒有 CJK 字型）。
+## HUD：首頁、結算、暫停、設定、教學、判定字樣，以及開發者模式的除錯數值與參數滑桿。
+## 給玩家看的文字都寫英文原文，顯示時由翻譯換成中文（見 i18n.gd）；開發者面板維持英文。
 
 @onready var _game: Node2D = get_parent()
 @onready var _sensor: Node = get_parent().get_node("SensorBridge")
@@ -37,6 +38,23 @@ var dev_mode: bool = false
 @onready var _zone_btn: Button = $Panel/VBox/Tests/ZoneToggle
 @onready var _lat_btn: Button = $Panel/VBox/Tests/Latency
 @onready var _move_btn: Button = $Panel/VBox/Tests/MoveToggle
+## 暫停 / 設定 / 教學
+@onready var _gear_btn: Button = $Menu/Gear
+@onready var _pause_btn: Button = $PauseBtn
+@onready var _countdown: Label = $Countdown
+@onready var _pause: Control = $Pause
+@onready var _pause_resume: Button = $Pause/VBox/Resume
+@onready var _pause_menu: Button = $Pause/VBox/Menu
+@onready var _settings: Control = $Settings
+@onready var _settings_done: Button = $Settings/VBox/Done
+@onready var _settings_howto: Button = $Settings/VBox/HowTo
+@onready var _haptic_note: Label = $Settings/VBox/Card/CardV/HapticNote
+@onready var _tutorial: Control = $Tutorial
+## 音效、震動開關各有兩顆（暫停頁、設定頁），狀態同步
+@onready var _sound_toggles: Array = [
+	$Pause/VBox/Card/CardV/SoundRow/Toggle, $Settings/VBox/Card/CardV/SoundRow/Toggle]
+@onready var _haptic_toggles: Array = [
+	$Pause/VBox/Card/CardV/HapticRow/Toggle, $Settings/VBox/Card/CardV/HapticRow/Toggle]
 
 ## name, property, min, max, step
 const PARAMS := [
@@ -59,6 +77,9 @@ const PARAMS := [
 	["lateral gain (this mode)", "lateral_gain", 0.0, 400.0, 10.0],
 	["wall bounce", "wall_bounce", 0.0, 1.0, 0.05],
 	["show height m", "show_height", 0.2, 1.5, 0.05],
+	["haptic roll strength", "haptic_roll", 0.0, 1.0, 0.05],
+	["haptic roll step px", "haptic_roll_step", 20.0, 160.0, 4.0],
+	["haptic wall strength", "haptic_wall", 0.0, 1.0, 0.05],
 ]
 
 const GRADE_COLOR := {
@@ -71,6 +92,9 @@ const GRADE_COLOR := {
 var _msg_timer: float = 0.0
 var _judge_timer: float = 0.0
 var _last_event: String = ""
+var _safe_timer: float = 0.0
+var _menu_covered: bool = false       ## 首頁上面正蓋著設定或教學
+var _tutorial_from_settings: bool = false
 
 
 func _ready() -> void:
@@ -84,17 +108,24 @@ func _ready() -> void:
 	move_child(_panel, -1)
 	_results.visible = false
 	_menu.visible = true
+	_pause.visible = false
+	_settings.visible = false
+	_pause_btn.visible = false
+	_countdown.visible = false
+	_place_corner_buttons()
 	for pair in [[_rubber_red, "red"], [_rubber_black, "black"], [_rubber_alt, "alternate"]]:
 		var b: Button = pair[0]
 		var m: String = pair[1]
 		b.pressed.connect(func():
 			_game.rubber_mode = m
+			_game.persist()
 			_refresh_rubber_buttons())
 	for pair in [[_ball_yellow, "yellow"], [_ball_white, "white"]]:
 		var b: Button = pair[0]
 		var m: String = pair[1]
 		b.pressed.connect(func():
 			_game.ball_color_mode = m
+			_game.persist()
 			_refresh_rubber_buttons())
 	_refresh_rubber_buttons()
 	_dev_toggle.button_pressed = dev_mode
@@ -102,9 +133,7 @@ func _ready() -> void:
 		dev_mode = on
 		if not on:
 			_panel.visible = false)
-	_endless_btn.pressed.connect(func():
-		_menu.visible = false
-		_game.start_game("endless"))
+	_endless_btn.pressed.connect(_on_play_pressed)
 	_zone_mode_btn.pressed.connect(func():
 		_menu.visible = false
 		_game.start_game("zone"))
@@ -117,9 +146,14 @@ func _ready() -> void:
 		_game.play_again())
 	_game.judged.connect(_on_judged)
 	_game.stopped.connect(_on_stopped)
+	_setup_pause_and_settings()
 	_test_haptic.pressed.connect(func():
-		_sensor.haptic(3)
-		_show_msg("haptic x3 (%s)" % _sensor.haptic_mode))
+		## 依序震 PERFECT → GOOD → BAD，感受三級強度
+		_sensor.buzz_pattern([
+			[_game.haptic_perfect, _game.HIT_MS["perfect"], 0],
+			[_game.haptic_good, _game.HIT_MS["good"], 450],
+			[_game.haptic_bad, _game.HIT_MS["bad"], 450]])
+		_show_msg("haptic: perfect > good > bad (%s)" % _sensor.haptic_mode))
 	_show_switch.pressed.connect(func():
 		_sensor.show_haptic_switch()
 		_show_msg("tap the switch at bottom-left"))
@@ -141,6 +175,96 @@ func _ready() -> void:
 		_game.get_node("Sfx").play("perfect")
 		_show_msg("sound: perfect"))
 	_build_sliders()
+
+
+## ---- 開始 / 教學 ----
+## 第一次按「開始」先看教學，看完（或略過）直接開打；之後就直接開始
+func _on_play_pressed() -> void:
+	if not _game.save.tutorial_seen:
+		_tutorial.open(true)
+		return
+	_start_endless()
+
+
+func _start_endless() -> void:
+	_menu.visible = false
+	_game.start_game("endless")
+
+
+func _on_tutorial_closed(start_game: bool) -> void:
+	_game.mark_tutorial_seen()
+	if _tutorial_from_settings:
+		_tutorial_from_settings = false
+		_settings.visible = true
+	if start_game:
+		_start_endless()
+
+
+## ---- 暫停 / 設定 ----
+func _setup_pause_and_settings() -> void:
+	_pause_btn.pressed.connect(func(): _game.pause_game())
+	_pause_resume.pressed.connect(func(): _game.resume_game())
+	_pause_menu.pressed.connect(func():
+		_game.quit_to_menu()
+		_menu.visible = true)
+	_gear_btn.pressed.connect(func():
+		_sync_toggles()
+		_settings.visible = true)
+	_settings_done.pressed.connect(func(): _settings.visible = false)
+	_settings_howto.pressed.connect(func():
+		## 教學蓋上來時先收起設定頁，看完再放回來（同一時間只畫一層毛玻璃）
+		_tutorial_from_settings = true
+		_settings.visible = false
+		_tutorial.open(false))
+	_tutorial.closed.connect(_on_tutorial_closed)
+	for t in _sound_toggles:
+		t.toggled.connect(_on_sound_toggled)
+	for t in _haptic_toggles:
+		t.toggled.connect(_on_haptic_toggled)
+	_haptic_note.visible = not _sensor.haptics_supported()
+	_sync_toggles()
+
+
+func _on_sound_toggled(on: bool) -> void:
+	_game.set_sound(on)
+	_sync_toggles()
+	if on:
+		_game.get_node("Sfx").play("good")   ## 打開時響一聲當確認
+
+
+func _on_haptic_toggled(on: bool) -> void:
+	_game.set_haptics(on)
+	_sync_toggles()
+	if on:
+		_sensor.buzz(_game.haptic_good, _game.HIT_MS["good"])   ## 打開時震一下當確認
+
+
+func _sync_toggles() -> void:
+	for t in _sound_toggles:
+		if t.button_pressed != _game.save.sound_on:
+			t.set_on(_game.save.sound_on)
+	for t in _haptic_toggles:
+		if t.button_pressed != _game.save.haptics_on:
+			t.set_on(_game.save.haptics_on)
+
+
+## 右上角的暫停鈕與設定鈕要避開瀏海／動態島：往下讓出系統回報的安全區。
+## 剛開 App 時系統可能還沒算好安全區，所以 _process 每半秒會重算一次（轉向、分割畫面也一併處理）。
+func _place_corner_buttons() -> void:
+	var top: float = maxf(_safe_top(), 20.0) + 8.0
+	for b in [_pause_btn, _gear_btn]:
+		b.offset_top = top
+		b.offset_bottom = top + 88.0
+
+
+## 螢幕頂端不能放東西的高度，換算成遊戲畫面的單位
+func _safe_top() -> float:
+	var win: Vector2i = DisplayServer.window_get_size()
+	if win.y <= 0:
+		return 0.0
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	return clampf(float(safe.position.y) * vp.y / float(win.y), 0.0, 200.0)
 
 
 func _build_sliders() -> void:
@@ -196,8 +320,9 @@ func _on_stopped(streak: int, score: int, st: Dictionary) -> void:
 	var c: Dictionary = st["counts"]
 	_r_reason.text = "OUT OF THE ZONE" if _game.fell_outside else "TWO BAD HITS"
 	_r_count.text = "%d" % score
-	var is_best: bool = score >= _game.best_score and score > 0
-	_r_best.text = ("NEW BEST   x%d" % streak) if is_best else ("BEST %d   x%d" % [_game.best_score, streak])
+	## 新紀錄 = 超過「這局開始前」的最佳成績（平紀錄不算）
+	var is_best: bool = score > _game.best_before
+	_r_best.text = (tr("NEW BEST   x%d") % streak) if is_best else (tr("BEST %d   x%d") % [_game.best_score, streak])
 	_r_grades.get_node("Perfect/N").text = "%d" % c["perfect"]
 	_r_grades.get_node("Good/N").text = "%d" % c["good"]
 	_r_grades.get_node("Bad/N").text = "%d" % c["bad"]
@@ -221,14 +346,32 @@ func _process(delta: float) -> void:
 	_judge_timer -= delta
 	if _judge_timer <= 0.0:
 		_judge.text = ""
+	_safe_timer -= delta
+	if _safe_timer <= 0.0:
+		_safe_timer = 0.5
+		_place_corner_buttons()
+	## 設定或教學蓋在首頁上時，首頁的內容不用畫：毛玻璃是整個畫面的模糊運算，疊兩層手機要算兩倍
+	var covered: bool = _settings.visible or _tutorial.visible
+	if covered != _menu_covered:
+		_menu_covered = covered
+		for c in _menu.get_children():
+			c.visible = not covered
+	var st: String = _game.state
+	var playing: bool = st == "air" or st == "settle" or st == "ready"
+	_pause.visible = _game.paused
+	_pause_btn.visible = playing and not _game.paused and not _results.visible and not _menu.visible
+	_countdown.visible = st == "ready" and not _game.paused
+	if _countdown.visible:
+		_countdown.text = "%d" % maxi(1, int(ceil(_game.ready_left / _game.READY_STEP)))
 	_debug.visible = dev_mode and not _results.visible and not _menu.visible
 	$Top.visible = not _menu.visible
 	$Buttons.visible = dev_mode and not _menu.visible
 	_combo.text = "combo %d   (best %d)" % [_game.streak, _game.best_streak]
 	_score.text = "%d" % _game.score
-	_game.counter_visible = not _menu.visible and not _results.visible
+	## 倒數時把中央的大分數讓給倒數數字
+	_game.counter_visible = not _menu.visible and not _results.visible and st != "ready"
 	if _menu.visible:
-		_menu_best.text = "BEST %d" % _game.best_score
+		_menu_best.text = tr("BEST %d") % _game.best_score
 	_debug.text = "\n".join([
 		"sensor %s  %d Hz  fps %d  haptic %s" % [_sensor.status, _sensor.hz, Engine.get_frames_per_second(), _sensor.haptic_mode],
 		"up accel %+5.1f   horiz %4.1f   h %.2f m   zone %d left %d" % [_game.up_accel, _game.horiz_accel.length(), _game.ball_h, _game.zone_index, _game.zone_left],

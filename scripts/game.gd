@@ -3,14 +3,21 @@ extends Node2D
 ## 螢幕就是球拍面（俯視）。球在拍面上方彈跳，影子畫在拍面上。
 ## 所有「往上」「水平」都相對重力向量計算，不寫死感測器正負號。
 ##
-## 判定：球「出現」(下落到 show_height 以下) 到「落地 + grace」之間，
-## 向上加速度最大的那一刻就是你的揮擊時刻；和落地時刻的差距決定 PERFECT / GOOD / BAD。
-## 這段期間沒有任何一筆超過 hit_threshold → MISS，當 BAD 算。BAD 連兩次 → 球停住、回合結束。
+## 判定：從這次彈跳的最高點到「落地 + grace」之間，取最後一次揮擊的「起手」時刻，
+## 看那一刻判定環離球還有多遠(px)：越近越好，PERFECT / GOOD / BAD / MISS。
+## 一次下落揮太多次（亂晃）算 BAD。BAD 或 MISS 連兩次 → 球停住、回合結束。
+##
+## 狀態 state：menu（首頁）→ air（球在空中）→ settle（落地後的寬限）→ air …… → dead（結算）
+##             ready = 暫停後按「繼續」的倒數，數完從拍面重新彈起。
+## paused = true 時整個模擬凍結（遊戲時鐘 _game_time 不走）。
 
 signal judged(grade: String, dt: float, streak: int, score: int)
 signal stopped(streak: int, score: int, stats: Dictionary)
 signal zone_changed(index: int)
 signal pushed(step: Vector2)
+
+const SaveData := preload("res://scripts/save_data.gd")
+const I18n := preload("res://scripts/i18n.gd")
 
 ## ---- 可調參數（HUD 的滑桿會改這些）----
 @export var hit_threshold: float = 2.0      ## m/s²，向上加速度要超過這個才算有揮
@@ -60,8 +67,36 @@ var idle_pos: Vector2 = Vector2.ZERO
 var idle_vel: Vector2 = Vector2.ZERO
 var idle_active: bool = false
 @export var idle_gain: float = 900.0        ## px/s² per m/s² 的傾斜
-@export var idle_friction: float = 1.2      ## 1/s               ## alternate 模式：拍到球後 0.5s 換面
+@export var idle_friction: float = 1.2      ## 1/s，滾動摩擦
 var _rubber_blend: float = 1.0              ## 0 = 黑，1 = 紅，換面時漸變
+## ---- 觸覺回饋 ----
+## 強度都是 0~1。原生 iOS 會照強度震（Core Haptics）；Web 沒有強度，sensor_bridge 會改用長短表示。
+@export var haptic_perfect: float = 1.0     ## 擊球：PERFECT 重
+@export var haptic_good: float = 0.6        ## GOOD 中
+@export var haptic_bad: float = 0.3         ## BAD 輕
+@export var haptic_miss: float = 0.2        ## MISS：沒揮到，球只是自己落在拍面上，最輕
+const HIT_MS := {"perfect": 45, "good": 35, "bad": 25, "miss": 20}
+@export var haptic_wall: float = 0.8        ## 撞牆：撞得最快時的強度（慢的時候按比例變輕）
+@export var haptic_wall_ref: float = 700.0  ## px/s，遊戲中撞牆速度到這個值就是最強
+@export var haptic_idle_wall_ref: float = 1400.0 ## px/s，首頁滾動球撞牆的對應值（它滾得比較快）
+const WALL_MS := 28
+@export var haptic_roll: float = 0.4        ## 滾動：滾得最快時每一下的強度
+@export var haptic_roll_step: float = 56.0  ## px，每滾過這麼遠震一下 → 滾越快震越密
+@export var haptic_roll_ref: float = 1200.0 ## px/s，滾到這個速度強度最大
+@export var haptic_roll_min_speed: float = 60.0 ## px/s，慢於這個視為靜止，不震（靠在牆邊的微抖也濾掉）
+@export var haptic_roll_max_hz: float = 24.0    ## 每秒最多幾下，避免灌爆觸覺引擎
+const ROLL_MS := 16
+var _roll_acc: float = 0.0                  ## 距離上一下已經滾了多遠
+var _roll_cool: float = 0.0                 ## 距離可以震下一下還要等多久
+## ---- 暫停 ----
+var paused: bool = false                    ## true = 模擬凍結
+var ready_left: float = 0.0                 ## state == "ready" 時倒數還剩幾秒
+@export var resume_countdown: float = 1.8   ## 按「繼續」後倒數多久才把球彈起來
+const READY_STEP := 0.6                     ## 倒數每一個數字的長度（1.8 / 0.6 = 3、2、1）
+const MAX_FRAME := 0.1                      ## 單幀最多推進這麼久：卡頓或剛從背景回來時，球不會一下飛掉
+## ---- 存檔 ----
+var save := SaveData.new()
+var best_before: int = 0                    ## 這局開始前的最佳成績（判斷是不是新紀錄）
 @export var clamp_in_zone_mode: bool = false ## 光圈模式不鎖邊界：球釘在世界裡，鏡頭怎麼移都不會被推著走
 @export var good_launch: float = 0.9        ## GOOD 的起跳速度倍率
 @export var bad_launch: float = 0.6         ## BAD / MISS 的起跳速度倍率
@@ -110,7 +145,7 @@ var best_streak: int = 0
 var best_score: int = 0
 var bad_count: int = 0                      ## 連續 BAD/MISS 次數，PERFECT/GOOD 歸零
 var ball_stopped: bool = false
-var state: String = "serve"                 ## air | settle | dead
+var state: String = "serve"                 ## menu | air | settle | ready | dead
 var _dead_timer: float = 0.0
 var _settle_timer: float = 0.0
 var _flash: float = 0.0
@@ -164,8 +199,20 @@ const HIST_KEEP := 1.0
 var _apex_ticked: bool = false
 
 
+## 場景根節點的 _init 比所有子節點的建立都早：
+## 中文翻譯與字型要在 Label 建立前掛好，存檔要在 HUD 的 _ready 讀外觀選擇前讀好。
+func _init() -> void:
+	I18n.install()
+	save.load_file()
+	best_score = save.best_score
+	best_streak = save.best_streak
+	rubber_mode = save.rubber_mode
+	ball_color_mode = save.ball_color_mode
+
+
 func _ready() -> void:
 	_sensor.sample.connect(_on_sample)
+	_sensor.backgrounded.connect(_on_backgrounded)
 	if OS.has_feature("web"):
 		var cb := JavaScriptBridge.create_callback(_js_debug)
 		JavaScriptBridge.get_interface("window").papapaDebug = cb
@@ -176,6 +223,102 @@ func _ready() -> void:
 	ball_pos = paddle_pos
 	ball_h = 0.0
 	last_launch = full_launch
+	_apply_settings()
+	## 保險：翻譯是在 _init 掛的，這裡再通知一次，確保每個 Label 都換成中文
+	propagate_notification(NOTIFICATION_TRANSLATION_CHANGED)
+
+
+## ---- 設定與存檔 ----
+func _apply_settings() -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), not save.sound_on)
+	_sensor.haptics_enabled = save.haptics_on
+
+
+func set_sound(on: bool) -> void:
+	save.sound_on = on
+	_apply_settings()
+	persist()
+
+
+func set_haptics(on: bool) -> void:
+	save.haptics_on = on
+	_apply_settings()
+	persist()
+
+
+func mark_tutorial_seen() -> void:
+	save.tutorial_seen = true
+	persist()
+
+
+## 把目前的最佳成績與外觀選擇寫進存檔（內容沒變時 save_file 不會真的寫）
+func persist() -> void:
+	save.best_score = best_score
+	save.best_streak = best_streak
+	save.rubber_mode = rubber_mode
+	save.ball_color_mode = ball_color_mode
+	save.save_file()
+
+
+## ---- 暫停 ----
+## 回傳現在是不是暫停中。只有打球中（air / settle / ready）才暫停得了。
+func pause_game() -> bool:
+	if paused:
+		return true
+	if state == "settle":
+		## 球已經落地、只差結算：先結算再暫停，不然暫停會變成免費重來一球
+		_judge()
+	if state != "air" and state != "ready":
+		return false
+	paused = true
+	persist()
+	return true
+
+
+## 按「繼續」：不是從凍結的那一刻接著掉（可能只剩 0.1 秒就落地，根本來不及），
+## 而是把球放回拍面、倒數 3-2-1，再用這一球原本的力道重新彈起。分數與連擊都保留。
+func resume_game() -> void:
+	if not paused:
+		return
+	paused = false
+	state = "ready"
+	ready_left = resume_countdown
+	ball_h = 0.0
+	v_up = 0.0
+	v_lat = Vector2.ZERO
+	_sfx.play("tick")
+
+
+## 暫停中選「主選單」：這局作廢，但已經打出來的最佳成績照樣留著
+func quit_to_menu() -> void:
+	paused = false
+	to_menu()
+	persist()
+
+
+func _relaunch() -> void:
+	state = "air"
+	ball_h = 0.0
+	v_up = last_launch
+	v_lat = Vector2.ZERO
+	_t_visible = -1.0
+	_apex_ticked = false
+	_launch_timing()
+
+
+## Web 分頁被切到背景（sensor_bridge 從瀏覽器事件得知）
+func _on_backgrounded() -> void:
+	pause_game()
+	persist()
+
+
+## 原生：App 被切到背景、來電、拉下通知中心……都會收到這些通知 → 自動暫停並存檔
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if is_node_ready():
+			pause_game()
+			persist()
 
 
 ## 從選單開始：mode = "endless" | "zone"
@@ -219,6 +362,9 @@ func _on_sample(linear: Vector3, gravity: Vector3) -> void:
 	horiz_accel = Vector2(h3.x, -h3.y)
 	## 傾斜：重力在拍面上的分量，哪邊低就往哪邊飄
 	tilt = Vector2(gravity.x, -gravity.y) - tilt_zero
+	## 暫停中遊戲時鐘不走：這時候的晃動（按按鈕、放下手機）不能記進揮擊歷史
+	if paused:
+		return
 	var now := _now()
 	_up_hist.append(Vector2(now, up_accel))
 	while _up_hist.size() > 0 and now - _up_hist[0].x > HIST_KEEP:
@@ -315,6 +461,7 @@ func _serve() -> void:
 	last_grade = ""
 	round_log = []
 	fell_outside = false
+	best_before = best_score
 	_t_visible = -1.0
 	_apex_ticked = false
 	_launch_timing()
@@ -419,6 +566,10 @@ func _launch_timing() -> void:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		queue_redraw()
+		return
+	delta = min(delta, MAX_FRAME)
 	_game_time += delta
 	_flash = max(0.0, _flash - delta * 3.0)
 	_ring_gold = max(0.0, _ring_gold - delta)
@@ -448,6 +599,14 @@ func _process(delta: float) -> void:
 			_settle_timer -= delta
 			if _settle_timer <= 0.0:
 				_judge()
+		"ready":
+			## 暫停後的倒數：每跨過一個數字 tick 一聲，數完把球彈起來
+			var before: int = int(ceil(ready_left / READY_STEP))
+			ready_left -= delta
+			if ready_left <= 0.0:
+				_relaunch()
+			elif int(ceil(ready_left / READY_STEP)) != before:
+				_sfx.play("tick")
 		"dead", "menu":
 			pass  ## 等 HUD 的按鈕
 	queue_redraw()
@@ -460,26 +619,70 @@ func _step_idle(delta: float) -> void:
 		idle_active = true
 		idle_pos = get_viewport_rect().size * 0.5 + Vector2(0, 120)
 		idle_vel = Vector2.ZERO
+		_roll_acc = 0.0
 	idle_active = want
 	if not idle_active:
 		return
 	var vp := get_viewport_rect().size
-	idle_vel += tilt * idle_gain * delta
+	var acc: Vector2 = tilt * idle_gain
+	idle_vel += acc * delta
 	idle_vel *= exp(-idle_friction * delta)
 	idle_pos += idle_vel * delta
 	var r := BALL_R_LAND
-	if idle_pos.x < r:
-		idle_pos.x = r
-		idle_vel.x = -idle_vel.x * 0.6
-	elif idle_pos.x > vp.x - r:
-		idle_pos.x = vp.x - r
-		idle_vel.x = -idle_vel.x * 0.6
-	if idle_pos.y < r:
-		idle_pos.y = r
-		idle_vel.y = -idle_vel.y * 0.6
-	elif idle_pos.y > vp.y - r:
-		idle_pos.y = vp.y - r
-		idle_vel.y = -idle_vel.y * 0.6
+	## 撞牆：記下「真的撞上去」那一刻垂直牆面的速度，震動強度跟著它走
+	var impact := 0.0
+	if idle_pos.x < r or idle_pos.x > vp.x - r:
+		var into_x: float = abs(idle_vel.x)
+		var out_x: float = _idle_rebound(into_x, abs(acc.x) * delta)
+		idle_vel.x = out_x if idle_pos.x < r else -out_x
+		idle_pos.x = clamp(idle_pos.x, r, vp.x - r)
+		if out_x > 0.0:
+			impact = max(impact, into_x)
+	if idle_pos.y < r or idle_pos.y > vp.y - r:
+		var into_y: float = abs(idle_vel.y)
+		var out_y: float = _idle_rebound(into_y, abs(acc.y) * delta)
+		idle_vel.y = out_y if idle_pos.y < r else -out_y
+		idle_pos.y = clamp(idle_pos.y, r, vp.y - r)
+		if out_y > 0.0:
+			impact = max(impact, into_y)
+	_haptic_wall(impact, haptic_idle_wall_ref, haptic_roll_min_speed * 1.5)
+	_haptic_roll(delta)
+
+
+## 待機球撞牆後離開牆的速率；0 = 貼著牆不彈。
+## 手機立著拿的時候球會被傾斜一直壓在牆邊：每一幀都被推進牆裡一點點，那不是「撞」。
+## 撞擊速度只比「這一幀被推出來的速度」大一點點就視為靠著牆 → 不彈，也不震。
+const IDLE_REST_K := 2.5
+const IDLE_REST_MIN := 5.0
+func _idle_rebound(speed_in: float, push: float) -> float:
+	if speed_in <= push * IDLE_REST_K + IDLE_REST_MIN:
+		return 0.0
+	return speed_in * 0.6
+
+
+## 撞牆震一下：強度隨撞擊速度（到 ref_speed 就是最強）。比 min_speed 還慢的碰觸不震。
+func _haptic_wall(impact: float, ref_speed: float, min_speed: float = 0.0) -> void:
+	if impact <= 0.0 or impact < min_speed:
+		return
+	var k: float = clamp(impact / max(1.0, ref_speed), 0.0, 1.0)
+	_sensor.buzz(haptic_wall * lerp(0.35, 1.0, k), WALL_MS)
+	_roll_cool = max(_roll_cool, 0.06)   ## 撞牆那一下之後留一點空檔，不跟滾動的細震黏在一起
+
+
+## 滾動的細震：每滾過 haptic_roll_step px 一下，所以滾越快越密；強度也隨速度增加。
+func _haptic_roll(delta: float) -> void:
+	_roll_cool = max(0.0, _roll_cool - delta)
+	var speed: float = idle_vel.length()
+	if speed < haptic_roll_min_speed:
+		_roll_acc = 0.0
+		return
+	_roll_acc += speed * delta
+	if _roll_acc < haptic_roll_step or _roll_cool > 0.0:
+		return
+	_roll_acc = fmod(_roll_acc, max(1.0, haptic_roll_step))
+	_roll_cool = 1.0 / max(1.0, haptic_roll_max_hz)
+	var k: float = clamp(speed / max(1.0, haptic_roll_ref), 0.0, 1.0)
+	_sensor.buzz(haptic_roll * lerp(0.45, 1.0, k), ROLL_MS, true)
 
 
 ## 手機位移（衝量版 + 低通 + 遲滯 + ZUPT）
@@ -595,22 +798,22 @@ func _judge() -> void:
 			bad_count = 0
 			last_launch = full_launch
 			_flash_color = Color(0.36, 0.79, 0.65)
-			_sensor.haptic(1)
 			_sfx.play("perfect")
 			_spawn_ash()
 		"good":
 			bad_count = 0
 			last_launch = full_launch * good_launch
 			_flash_color = Color(0.53, 0.72, 0.92)
-			_sensor.haptic(1)
 			_sfx.play("good")
 		_:
 			bad_count += 1
 			last_launch = last_launch * bad_launch
 			_flash_color = Color(0.98, 0.78, 0.46)
-			_sensor.haptic(2)
 			_sfx.play("miss" if grade == "miss" else "bad")
 	_flash = 1.0
+	## 擊球震動分級：打得越準越重。最後一球（回合結束）改由 _end_round 的三連震負責。
+	if bad_count < max_bad:
+		_sensor.buzz(_hit_strength(grade), HIT_MS[grade])
 
 	if bad_count >= max_bad:
 		_end_round(Color(0.89, 0.29, 0.29))
@@ -640,6 +843,14 @@ func _judge() -> void:
 	judged.emit(grade, last_dt, streak, score)
 
 
+func _hit_strength(grade: String) -> float:
+	match grade:
+		"perfect": return haptic_perfect
+		"good": return haptic_good
+		"bad": return haptic_bad
+	return haptic_miss
+
+
 func _end_round(col: Color) -> void:
 	state = "dead"
 	v_up = 0.0
@@ -647,10 +858,12 @@ func _end_round(col: Color) -> void:
 	ball_stopped = true
 	_flash = 1.0
 	_flash_color = col
-	_sensor.haptic(3)
+	## 回合結束：三連震（和擊球的單發區分開）
+	_sensor.buzz_pattern([[0.8, 40, 0], [0.8, 40, 110], [0.8, 40, 110]])
 	_sfx.play("stop")
 	best_streak = max(best_streak, streak)
 	best_score = max(best_score, score)
+	persist()
 	stopped.emit(streak, score, round_stats())
 
 
@@ -756,10 +969,13 @@ func _clamp_to_screen() -> void:
 	var d := ball_pos - paddle_pos
 	var c := Vector2(clamp(d.x, -half.x, half.x), clamp(d.y, -half.y, half.y))
 	var hit_wall := false
+	var impact := 0.0                       ## 撞上去那一刻垂直牆面的速度 px/s
 	if c.x != d.x:
+		impact = max(impact, abs(v_lat.x))
 		v_lat.x = -v_lat.x * wall_bounce
 		hit_wall = true
 	if c.y != d.y:
+		impact = max(impact, abs(v_lat.y))
 		v_lat.y = -v_lat.y * wall_bounce
 		hit_wall = true
 	ball_pos = paddle_pos + c
@@ -768,6 +984,7 @@ func _clamp_to_screen() -> void:
 		## 撞點投影到螢幕外框（邊界矩形）上，記成「沿周長的距離」
 		_wall_lights.append({"s": _perimeter_pos(spn, get_viewport_rect().size), "t": 0.0})
 		_sfx.play("wall")
+		_haptic_wall(impact, haptic_wall_ref)
 
 
 ## ---- 畫面 ----
@@ -821,7 +1038,7 @@ func _draw() -> void:
 		var fs := 260
 		var w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
 		draw_string(font, Vector2(c.x - w * 0.5, c.y + fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.45))
-		var bt := "x%d   BEST %d" % [streak, best_score]
+		var bt := tr("x%d   BEST %d") % [streak, best_score]
 		var bw: float = font.get_string_size(bt, HORIZONTAL_ALIGNMENT_CENTER, -1, 30).x
 		draw_string(font, Vector2(c.x - bw * 0.5, c.y + fs * 0.35 + 70.0), bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1, 1, 1, 0.35))
 
