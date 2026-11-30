@@ -23,6 +23,7 @@ const PALETTES := [
 ]
 
 var life: float = 60.0          ## s，一朵花從開到完全淡掉（game.gd 會把 zen_flower_life 設進來）
+var size: float = 1.0           ## 花的大小倍率（game.gd 會把 zen_flower_size 設進來）。下面寫的半徑都是 1.0 倍時的 px
 var flowers: Array = []         ## 每朵花一個 Dictionary，舊的在前
 var specks: Array = []          ## 開花瞬間噴出的花瓣碎片 {p, v, life, max, r, col}
 var _palette: Array = PALETTES[0]
@@ -48,11 +49,11 @@ func clear() -> void:
 func bloom(center: Vector2, grade: String, vp: Vector2) -> void:
 	match grade:
 		"perfect":
-			_add_main(center, randf_range(94.0, 108.0), true)
+			_add_main(center, randf_range(94.0, 108.0) * size, true)
 			_scatter(center, 5, vp)
 			_burst(center, 12, 1.0)
 		"good":
-			_add_main(center, randf_range(62.0, 74.0), false)
+			_add_main(center, randf_range(62.0, 74.0) * size, false)
 			_scatter(center, 3, vp)
 			_burst(center, 7, 0.75)
 		"bad":
@@ -136,7 +137,7 @@ func _add_main(center: Vector2, radius: float, perfect: bool) -> void:
 	else:
 		layers.append({"mesh": _mesh(0, "disc"), "k": 0.22, "rot": 0.0, "col": CORE_SOFT, "delay": 0.14})
 	flowers.append({
-		"pos": center, "from": center, "travel": 0.0,
+		"kind": "main", "pos": center, "from": center, "travel": 0.0,
 		"age": 0.0001, "life": life, "open": 0.5,
 		"r": radius, "rot": randf_range(0.0, TAU), "spin": randf_range(-0.07, 0.07),
 		"layers": layers, "glow": perfect,
@@ -163,9 +164,9 @@ func _scatter(center: Vector2, count: int, vp: Vector2) -> void:
 		var col: Color = _palette[randi() % _palette.size()]
 		var n: int = [5, 5, 6][randi() % 3]
 		var shape: String = ["round", "notched", "pointed"][randi() % 3]
-		var radius: float = randf_range(15.0, 24.0) if randf() < 0.65 else randf_range(26.0, 38.0)
+		var radius: float = (randf_range(15.0, 24.0) if randf() < 0.65 else randf_range(26.0, 38.0)) * size
 		flowers.append({
-			"pos": target, "from": center, "travel": randf_range(0.55, 0.85),
+			"kind": "small", "pos": target, "from": center, "travel": randf_range(0.55, 0.85),
 			"age": -0.06 * i - randf_range(0.0, 0.05), "life": life * randf_range(0.8, 1.05), "open": 0.4,
 			"r": radius, "rot": randf_range(0.0, TAU), "spin": randf_range(-0.12, 0.12),
 			"layers": [
@@ -179,9 +180,9 @@ func _scatter(center: Vector2, count: int, vp: Vector2) -> void:
 ## BAD：只冒一個小花苞，比較快消失
 func _add_bud(center: Vector2) -> void:
 	flowers.append({
-		"pos": center + Vector2(randf_range(-26.0, 26.0), randf_range(-26.0, 26.0)), "from": center, "travel": 0.0,
+		"kind": "bud", "pos": center + Vector2(randf_range(-26.0, 26.0), randf_range(-26.0, 26.0)) * size, "from": center, "travel": 0.0,
 		"age": 0.0001, "life": life * 0.4, "open": 0.35,
-		"r": randf_range(17.0, 22.0), "rot": randf_range(0.0, TAU), "spin": 0.0,
+		"r": randf_range(17.0, 22.0) * size, "rot": randf_range(0.0, TAU), "spin": 0.0,
 		"layers": [
 			{"mesh": _mesh(5, "pointed"), "k": 1.0, "rot": 0.0, "col": BUD, "delay": 0.0},
 			{"mesh": _mesh(0, "disc"), "k": 0.42, "rot": 0.0, "col": BUD.lightened(0.4), "delay": 0.05},
@@ -198,7 +199,7 @@ func _burst(center: Vector2, count: int, power: float) -> void:
 		var t: float = randf_range(0.6, 1.0)
 		specks.append({
 			"p": center, "v": Vector2(cos(ang), sin(ang)) * randf_range(260.0, 520.0) * power,
-			"life": t, "max": t, "r": randf_range(4.0, 8.0), "col": col.lightened(0.2),
+			"life": t, "max": t, "r": randf_range(4.0, 8.0) * size, "col": col.lightened(0.2),
 		})
 
 

@@ -65,7 +65,8 @@ var dev_mode: bool = false
 	$Pause/VBox/Card/CardV/HapticRow/Toggle, $Settings/VBox/Card/CardV/HapticRow/Toggle]
 
 ## name, property, min, max, step [, 哪個模式才顯示]
-## 第六欄：不寫 = 每個模式都顯示；"zone" / "zen" = 只在那個模式顯示；"-zen" = 冥想模式不顯示（那個參數在冥想裡不起作用）
+## 第六欄：不寫 = 每個模式都顯示；"zone" / "zen" = 只在那個模式顯示；
+## "-zen" = 冥想模式不顯示（那個參數在冥想裡不起作用，或是和冥想無關的位移參數，讓出位置給冥想的滑桿）
 const PARAMS := [
 	["zone size x", "zone_scale", 0.5, 2.0, 0.1, "zone"],
 	["zone distance x", "zone_dist_scale", 0.3, 2.0, 0.1, "zone"],
@@ -76,10 +77,10 @@ const PARAMS := [
 	["max swings per fall", "max_swings", 1.0, 6.0, 1.0],
 	["grace after land s", "grace_after", 0.0, 0.3, 0.01],
 	["screen width cm", "screen_width_cm", 5.0, 10.0, 0.1],
-	["move px per m", "px_per_m", 1000.0, 16000.0, 250.0],
-	["move damping", "move_damping", 0.0, 6.0, 0.25],
-	["move deadzone m/s²", "move_deadzone", 0.2, 2.0, 0.1],
-	["move zupt s", "move_zupt", 0.05, 0.5, 0.01],
+	["move px per m", "px_per_m", 1000.0, 16000.0, 250.0, "-zen"],
+	["move damping", "move_damping", 0.0, 6.0, 0.25, "-zen"],
+	["move deadzone m/s²", "move_deadzone", 0.2, 2.0, 0.1, "-zen"],
+	["move zupt s", "move_zupt", 0.05, 0.5, 0.01, "-zen"],
 	["center strength", "center_strength", 0.0, 1.0, 0.05],
 	["bad launch x", "bad_launch", 0.3, 0.95, 0.05, "-zen"],
 	["full launch m/s (this mode)", "full_launch", 3.0, 9.0, 0.1, "-zen"],
@@ -92,6 +93,9 @@ const PARAMS := [
 	["zen airtime s", "zen_airtime", 1.0, 3.0, 0.02, "zen"],
 	["zen lateral gain", "zen_lateral_gain", 0.0, 300.0, 5.0, "zen"],
 	["zen flower life s", "zen_flower_life", 15.0, 180.0, 5.0, "zen"],
+	["zen flower size x", "zen_flower_size", 0.5, 3.0, 0.05, "zen"],
+	["zen keyline px", "zen_keyline", 0.0, 30.0, 1.0, "zen"],
+	["zen rim px", "zen_rim", 0.0, 14.0, 1.0, "zen"],
 ]
 
 const GRADE_COLOR := {

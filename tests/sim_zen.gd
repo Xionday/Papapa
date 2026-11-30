@@ -78,15 +78,23 @@ func _play_one_gap(gap: float) -> String:
 
 
 func _mains() -> int:
-	return game._garden.flowers.filter(func(f): return f["travel"] == 0.0 and f["r"] > 40.0).size()
+	return game._garden.flowers.filter(func(f): return f["kind"] == "main").size()
 
 
 func _smalls() -> int:
-	return game._garden.flowers.filter(func(f): return f["travel"] > 0.0).size()
+	return game._garden.flowers.filter(func(f): return f["kind"] == "small").size()
 
 
 func _buds() -> int:
-	return game._garden.flowers.filter(func(f): return f["travel"] == 0.0 and f["r"] <= 40.0).size()
+	return game._garden.flowers.filter(func(f): return f["kind"] == "bud").size()
+
+
+## 所有某一種花的半徑是不是都在 lo..hi 之間
+func _radii_within(kind: String, lo: float, hi: float) -> bool:
+	for f in game._garden.flowers:
+		if f["kind"] == kind and (f["r"] < lo or f["r"] > hi):
+			return false
+	return true
 
 
 func _run() -> void:
@@ -122,8 +130,11 @@ func _run() -> void:
 	var big_r: float = garden.flowers[0]["r"]
 	_check(_play_one_gap(150.0) == "good", "打一球 GOOD")
 	_check(_mains() == 2 and _smalls() == 8, "多 1 朵中花、3 朵小花")
-	var mid_r: float = garden.flowers.filter(func(f): return f["travel"] == 0.0)[1]["r"]
+	var mid_r: float = garden.flowers.filter(func(f): return f["kind"] == "main")[1]["r"]
 	_check(big_r > mid_r, "PERFECT 的花（半徑 %.0f）比 GOOD（%.0f）大" % [big_r, mid_r])
+	var k: float = game.zen_flower_size
+	_check(is_equal_approx(k, 1.5) and big_r >= 94.0 * k and big_r <= 108.0 * k and mid_r >= 62.0 * k and mid_r <= 74.0 * k
+		and _radii_within("small", 15.0 * k, 38.0 * k), "大小是 1.5 倍：大花直徑約 %.0f px、中花約 %.0f px" % [big_r * 2.0, mid_r * 2.0])
 	_check(_play_one_gap(300.0) == "bad", "打一球 BAD")
 	_check(_buds() == 1 and _mains() == 2 and _smalls() == 8, "只多一個花苞")
 	_check(_play_one_gap(-1.0) == "miss" and garden.flowers.size() == 11, "MISS 不開花")
@@ -248,6 +259,25 @@ func _run() -> void:
 			if not (w is AudioStreamWAV) or (w as AudioStreamWAV).data.size() < 1000:
 				ok_sfx = false
 	_check(ok_sfx, "四種木魚聲都已合成（含變化版共 %d 個）" % made)
+
+	print("L2. 花的大小可以調（tune 面板的 zen flower size x），下一朵就生效")
+	garden.clear()
+	game.zen_flower_size = 2.0
+	_check(_play_one_gap(40.0) == "perfect" and _radii_within("main", 188.0, 216.0) and _radii_within("small", 30.0, 76.0),
+		"調成 2 倍：下一朵大花半徑 %.0f px" % garden.flowers[0]["r"])
+	game.zen_flower_size = 1.0
+	garden.clear()
+	_check(_play_one_gap(40.0) == "perfect" and _radii_within("main", 94.0, 108.0), "調成 1 倍：半徑 %.0f px（第一版的大小）" % garden.flowers[0]["r"])
+	game.zen_flower_size = 1.5
+	garden.clear()
+	_check(_play_one_gap(300.0) == "bad" and _buds() == 1 and _radii_within("bud", 17.0 * 1.5, 22.0 * 1.5), "花苞也跟著放大")
+	var rows_shown: Array = []
+	hud._refresh_sliders(true)
+	for r in hud._slider_rows:
+		if (r[0] as Control).visible:
+			rows_shown.append(r[3])
+	_check(rows_shown.has("zen_flower_size") and rows_shown.has("zen_keyline") and rows_shown.has("zen_rim") and not rows_shown.has("move_damping")
+		and rows_shown.size() <= 20, "冥想模式的 tune 面板有大小與留邊的滑桿，共 %d 列（16:9 的螢幕放得下 20 列）" % rows_shown.size())
 
 	print("M. 球落在牆邊、角落：周圍的小花不會跑出畫面")
 	var spots := [Vector2(40, 40), Vector2(vp.x - 40, 40), Vector2(40, vp.y - 40), Vector2(vp.x - 40, vp.y - 40),

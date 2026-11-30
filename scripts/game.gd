@@ -111,6 +111,15 @@ var zen_mode: bool = false
 @export var zen_apex: float = 1.78          ## m，彈多高（= 一般模式全力一球的高度）
 @export var zen_lateral_gain: float = 95.0  ## 傾斜飄移。滯空變長所以係數調小，每一球飄的距離和一般模式差不多
 @export var zen_flower_life: float = 60.0   ## s，一朵花從開到完全淡掉
+@export var zen_flower_size: float = 1.5    ## 花的大小倍率（1.0 = 第一版的大小；PERFECT 的大花直徑約 200 px × 這個倍率）
+## 冥想模式的「留邊」：壓在花上面的東西（球、判定環、計數）外面都留一圈桌面色。
+## 空白的桌面上看不出來，壓到花才會出現，所以不管花是什麼顏色、之後換成什麼圖，都分得開。
+## 只留桌面色還不夠：球的顏色如果接近桌面色，會和那一圈黏成一塊，所以球自己再加一圈淺色細邊。
+@export var zen_keyline: float = 14.0       ## px，球外面那一圈桌面色的寬度
+@export var zen_rim: float = 6.0            ## px，球自己那一圈淺色細邊的寬度；0 = 不要
+const ZEN_RIM_COL := Color(1.0, 0.96, 0.88)
+const ZEN_RING_KEYLINE := 9.0               ## px，判定環兩側各留多寬的桌面色
+const ZEN_COUNT_KEYLINE := 14               ## px，計數數字外面留多寬的桌面色
 @export var endless_gravity: float = 9.8    ## 一般模式的重力（冥想模式會暫時改掉 gravity_m，回一般模式時用這個還原）
 var zen_hits: int = 0                       ## 這次冥想拍到幾下（PERFECT / GOOD / BAD 都算，MISS 不算）
 var zen_time: float = 0.0                   ## 這次冥想經過幾秒（暫停與倒數不算）
@@ -369,6 +378,7 @@ func _apply_zen_physics() -> void:
 	full_launch = gravity_m * t * 0.5
 	lateral_gain = zen_lateral_gain
 	_garden.life = zen_flower_life
+	_garden.size = zen_flower_size
 
 
 func to_menu() -> void:
@@ -1097,8 +1107,11 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var bg := RUBBER_BLACK.lerp(RUBBER_RED, _rubber_blend)
 	draw_rect(Rect2(Vector2.ZERO, vp), bg)
+	## table = 桌面現在看起來的顏色（底色＋閃光）。冥想模式的「留邊」要用一模一樣的顏色，空白的地方才看不出來。
+	var table := bg
 	if _flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, vp), Color(_flash_color, 0.35 * _flash))
+		table = bg.lerp(Color(_flash_color, 1.0), 0.35 * _flash)
 	if state == "menu":
 		_draw_idle_ball()
 		return
@@ -1136,13 +1149,16 @@ func _draw() -> void:
 
 	## 置中計數：畫在球和影子之下、半透明
 	if counter_visible and zen_mode:
-		## 冥想只顯示「第幾下」。會疊在花上面，所以墊一圈很淡的暗邊，淺色的花上也讀得到。
+		## 冥想只顯示「第幾下」，會疊在花上面。留邊的做法：數字整個從花裡挖出來 —
+		## 外面一圈桌面色、裡面也是桌面色，再蓋一層半透明的白。空白的桌面上就是淡淡的白字；
+		## 壓到花的地方，字和花之間隔著一圈桌面色，什麼顏色的花上都讀得到。
 		var zfont := ThemeDB.fallback_font
 		var ztxt := "%d" % zen_hits
 		var zfs := 220
 		var zw: float = zfont.get_string_size(ztxt, HORIZONTAL_ALIGNMENT_CENTER, -1, zfs).x
 		var zp := Vector2(vp.x * 0.5 - zw * 0.5, vp.y * 0.5 + zfs * 0.35)
-		draw_string_outline(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, 10, Color(0, 0, 0, 0.14))
+		draw_string_outline(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, ZEN_COUNT_KEYLINE, table)
+		draw_string(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, table)
 		draw_string(zfont, zp, ztxt, HORIZONTAL_ALIGNMENT_LEFT, -1, zfs, Color(1, 1, 1, 0.5))
 	elif counter_visible:
 		var font := ThemeDB.fallback_font
@@ -1169,15 +1185,32 @@ func _draw() -> void:
 	var k: float = clamp(ball_h / show_height, 0.0, 1.0)
 	var ball_r: float = lerp(BALL_R_LAND, BALL_R_HIGH, k)
 
+	## 冥想的留邊（球）：球底下先墊一塊桌面色、再墊球自己的淺色細邊，球最後才畫上去。
+	## 球的外形是「主體＋往下偏一點的暗面」，合起來約是圓心往下 0.06 r、半徑 1.02 r 的圓；照這個圓加邊，上下才會一樣寬。
+	if zen_mode and visible_ball:
+		var edge_c := sp + Vector2(0, ball_r * 0.06)
+		var edge_r: float = ball_r * 1.02 + zen_rim
+		draw_circle(edge_c, edge_r + zen_keyline, table)
+		if zen_rim > 0.0:
+			draw_circle(edge_c, edge_r, ZEN_RIM_COL)
+
 	## 收縮環：從最高點開始、由螢幕外等速縮進來，落地瞬間剛好貼住球與影子
+	## 冥想的留邊（環）：白線底下墊的不是淡淡的暗邊，而是一圈桌面色。
+	var ring_col := Color(1, 1, 1, 0.85)
+	var ring_under := Color(0, 0, 0, 0.18)
+	var ring_under_w := 11.0
+	if zen_mode:
+		ring_col = Color(1, 1, 1, 0.95)
+		ring_under = table
+		ring_under_w = 6.0 + ZEN_RING_KEYLINE * 2.0
 	var now := _now()
 	if state == "air" and now >= _t_apex:
 		var u: float = clamp((now - _t_apex) / max(0.01, _t_land_pred - _t_apex), 0.0, 1.0)
 		## 環 = 球「目前」的邊緣 + gap，所以永遠在球外面、落地時剛好貼住球
 		var ring_r: float = ball_r + _ring_gap_at(now)
-		_draw_ring(sp, ring_r, Color(1, 1, 1, 0.85), u)
+		_draw_ring(sp, ring_r, ring_col, u, ring_under, ring_under_w)
 	elif state == "settle":
-		_draw_ring(sp, ball_r, Color(1, 1, 1, 0.85), 1.0)
+		_draw_ring(sp, ball_r, ring_col, 1.0, ring_under, ring_under_w)
 
 	## PERFECT：金環擴大、線逐漸變淡，環上的點脫離成光點飄散
 	if _ring_gold > 0.0:
@@ -1459,7 +1492,8 @@ func _draw_edge_wave(vp: Vector2) -> void:
 		s = s2
 
 
-## 判定環：原本的白線加粗，底下墊一圈很淡的暗邊讓紅底也看得清
-func _draw_ring(c: Vector2, r: float, col: Color, _u: float) -> void:
-	draw_arc(c, r, 0.0, TAU, 96, Color(0, 0, 0, 0.18), 11.0)
+## 判定環：原本的白線加粗，底下墊一圈很淡的暗邊讓紅底也看得清。
+## 冥想模式把底下那一圈換成桌面色、加寬（under、under_w），環壓在花上也清楚。
+func _draw_ring(c: Vector2, r: float, col: Color, _u: float, under: Color = Color(0, 0, 0, 0.18), under_w: float = 11.0) -> void:
+	draw_arc(c, r, 0.0, TAU, 96, under, under_w)
 	draw_arc(c, r, 0.0, TAU, 96, col, 6.0)
