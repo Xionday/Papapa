@@ -133,8 +133,8 @@ func _run() -> void:
 	var mid_r: float = garden.flowers.filter(func(f): return f["kind"] == "main")[1]["r"]
 	_check(big_r > mid_r, "PERFECT 的花（半徑 %.0f）比 GOOD（%.0f）大" % [big_r, mid_r])
 	var k: float = game.zen_flower_size
-	_check(is_equal_approx(k, 1.5) and big_r >= 94.0 * k and big_r <= 108.0 * k and mid_r >= 62.0 * k and mid_r <= 74.0 * k
-		and _radii_within("small", 15.0 * k, 38.0 * k), "大小是 1.5 倍：大花直徑約 %.0f px、中花約 %.0f px" % [big_r * 2.0, mid_r * 2.0])
+	_check(is_equal_approx(k, 1.25) and big_r >= 94.0 * k and big_r <= 108.0 * k and mid_r >= 62.0 * k and mid_r <= 74.0 * k
+		and _radii_within("small", 15.0 * k, 38.0 * k), "大小是 1.25 倍：大花直徑約 %.0f px、中花約 %.0f px" % [big_r * 2.0, mid_r * 2.0])
 	_check(_play_one_gap(300.0) == "bad", "打一球 BAD")
 	_check(_buds() == 1 and _mains() == 2 and _smalls() == 8, "只多一個花苞")
 	_check(_play_one_gap(-1.0) == "miss" and garden.flowers.size() == 11, "MISS 不開花")
@@ -164,27 +164,46 @@ func _run() -> void:
 	_check(is_equal_approx(game.v_up, launch0), "倒數完用冥想的力道彈起")
 	_check(_play_one_gap(40.0) == "perfect" and game.zen_hits == 4, "繼續後照常判定與計數")
 
-	print("G. 花的壽命：約 %d 秒後淡掉；畫面上最多 %d 朵" % [int(game.zen_flower_life), garden.MAX_FLOWERS])
+	print("G. 花慢慢淡出：一開好就開始變淡，約 %d 秒淡到消失；畫面上最多 %d 朵" % [int(game.zen_flower_life), garden.MAX_FLOWERS])
+	var life_s: float = game.zen_flower_life
+	_check(is_equal_approx(game.zen_fade_from, 0.0) and is_equal_approx(garden.fade_from, 0.0), "預設從一開好就開始變淡（zen_fade_from = 0）")
 	garden.clear()
 	garden.bloom(vp * 0.5, "perfect", vp)
 	garden.bloom(vp * 0.5, "bad", vp)
 	var main: Dictionary = garden.flowers[0]
 	var t := 0.0
-	while t < game.zen_flower_life * 0.5:
+	var prev := 1.0          ## 大花上一步的不透明度
+	var biggest_drop := 0.0  ## 相鄰兩步（半秒）之間最多淡了多少
+	var never_back := true   ## 不透明度只會往下，不會忽然變回來
+	var last_seen := 1.0     ## 大花被拿掉之前最後一次畫出來的不透明度
+	var at_10 := -1.0
+	var at_half := -1.0
+	var half_counts: Array = []
+	while t < life_s * 1.1:
 		garden.step(0.5, true)
 		t += 0.5
-	_check(_mains() == 1 and _smalls() == 5 and garden._fade(main["age"], main["life"]) == 1.0,
-		"過了一半（%d 秒）：大花小花都還在，還沒變淡" % int(t))
-	_check(_buds() == 0, "花苞已經消失（BAD 的花苞只留四成時間）")
-	while t < game.zen_flower_life * 0.85:
-		garden.step(0.5, true)
-		t += 0.5
-	var fade_now: float = garden._fade(main["age"], main["life"])
-	_check(_mains() == 1 and fade_now > 0.0 and fade_now < 1.0, "過了八成五（%d 秒）：大花還在，淡到剩 %d%%" % [int(t), int(fade_now * 100.0)])
-	while t < game.zen_flower_life * 1.1:
-		garden.step(0.5, true)
-		t += 0.5
+		if main["age"] < main["life"]:
+			var now_a: float = garden._fade(main["age"], main["life"])
+			biggest_drop = maxf(biggest_drop, prev - now_a)
+			if now_a > prev + 0.000001:
+				never_back = false
+			prev = now_a
+			last_seen = now_a
+			if is_equal_approx(t, 10.0):
+				at_10 = now_a
+			if is_equal_approx(t, life_s * 0.5):
+				at_half = now_a
+				half_counts = [_mains(), _smalls(), _buds()]
+	_check(at_10 < 0.9 and at_10 > 0.75, "開了 10 秒：已經看得出變淡（剩 %d%%）" % int(round(at_10 * 100.0)))
+	_check(half_counts == [1, 5, 0] and abs(at_half - 0.5) < 0.03,
+		"過了一半（%d 秒）：大花小花都還在，淡到剩 %d%%；BAD 的花苞只留四成時間，已經消失" % [int(life_s * 0.5), int(round(at_half * 100.0))])
+	_check(never_back and biggest_drop < 0.01, "整段都是慢慢淡：每半秒最多淡 %.1f%%，沒有突然變淡的那一下" % (biggest_drop * 100.0))
+	_check(last_seen < 0.02, "被拿掉之前已經淡到看不見（剩 %.1f%%），不會「啪」一下不見" % (last_seen * 100.0))
 	_check(garden.flowers.size() == 0, "超過壽命：全部消失")
+	garden.fade_from = 0.7
+	_check(garden._fade(life_s * 0.5, life_s) == 1.0 and abs(garden._fade(life_s * 0.85, life_s) - 0.5) < 0.001,
+		"zen fade from 調回 0.7 = 第一版的做法（前七成不變、最後三成才淡）")
+	garden.fade_from = 0.0
 	for i in 80:
 		garden.bloom(vp * 0.5, "perfect", vp)
 	_check(garden.flowers.size() == garden.MAX_FLOWERS, "一口氣開 480 朵 → 只留最新的 %d 朵" % garden.flowers.size())
@@ -268,16 +287,17 @@ func _run() -> void:
 	game.zen_flower_size = 1.0
 	garden.clear()
 	_check(_play_one_gap(40.0) == "perfect" and _radii_within("main", 94.0, 108.0), "調成 1 倍：半徑 %.0f px（第一版的大小）" % garden.flowers[0]["r"])
-	game.zen_flower_size = 1.5
+	game.zen_flower_size = 1.25
 	garden.clear()
-	_check(_play_one_gap(300.0) == "bad" and _buds() == 1 and _radii_within("bud", 17.0 * 1.5, 22.0 * 1.5), "花苞也跟著放大")
+	_check(_play_one_gap(300.0) == "bad" and _buds() == 1 and _radii_within("bud", 17.0 * 1.25, 22.0 * 1.25), "調回預設的 1.25 倍：花苞也跟著變")
 	var rows_shown: Array = []
 	hud._refresh_sliders(true)
 	for r in hud._slider_rows:
 		if (r[0] as Control).visible:
 			rows_shown.append(r[3])
-	_check(rows_shown.has("zen_flower_size") and rows_shown.has("zen_keyline") and rows_shown.has("zen_rim") and not rows_shown.has("move_damping")
-		and rows_shown.size() <= 20, "冥想模式的 tune 面板有大小與留邊的滑桿，共 %d 列（16:9 的螢幕放得下 20 列）" % rows_shown.size())
+	_check(rows_shown.has("zen_flower_size") and rows_shown.has("zen_fade_from") and rows_shown.has("zen_keyline") and rows_shown.has("zen_rim")
+		and not rows_shown.has("move_damping") and rows_shown.size() <= 20,
+		"冥想模式的 tune 面板有大小、淡出、留邊的滑桿，共 %d 列（16:9 的螢幕放得下 20 列）" % rows_shown.size())
 
 	print("M. 球落在牆邊、角落：周圍的小花不會跑出畫面")
 	var spots := [Vector2(40, 40), Vector2(vp.x - 40, 40), Vector2(40, vp.y - 40), Vector2(vp.x - 40, vp.y - 40),

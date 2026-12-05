@@ -93,6 +93,7 @@ const PARAMS := [
 	["zen airtime s", "zen_airtime", 1.0, 3.0, 0.02, "zen"],
 	["zen lateral gain", "zen_lateral_gain", 0.0, 300.0, 5.0, "zen"],
 	["zen flower life s", "zen_flower_life", 15.0, 180.0, 5.0, "zen"],
+	["zen fade from", "zen_fade_from", 0.0, 0.9, 0.05, "zen"],
 	["zen flower size x", "zen_flower_size", 0.5, 3.0, 0.05, "zen"],
 	["zen keyline px", "zen_keyline", 0.0, 30.0, 1.0, "zen"],
 	["zen rim px", "zen_rim", 0.0, 14.0, 1.0, "zen"],

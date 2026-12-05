@@ -1,5 +1,5 @@
 extends RefCounted
-## 冥想模式的花：球落下的地方開一朵，周圍再冒幾朵小的往外散，留在畫面上慢慢變淡。
+## 冥想模式的花：球落下的地方開一朵，周圍再冒幾朵小的往外散，留在畫面上慢慢變淡、淡到消失。
 ## 全部用程式畫，沒有圖檔。
 ##
 ## 做法：花的外形（一圈花瓣的輪廓）只在第一次用到時算一次，做成網格存起來；
@@ -9,7 +9,6 @@ extends RefCounted
 ## game.gd 的用法：bloom() 開花、step() 每幀更新、draw() 在 _draw 裡畫（畫在背景之上、球之下）。
 
 const MAX_FLOWERS := 240        ## 畫面上最多幾朵；超過就先拿掉最舊的
-const FADE_FROM := 0.7          ## 壽命過了這個比例才開始變淡
 const GOLD := Color(1.0, 0.84, 0.3)
 const CORE_SOFT := Color(1.0, 0.93, 0.62)
 const BUD := Color(0.88, 0.96, 0.80)
@@ -23,6 +22,8 @@ const PALETTES := [
 ]
 
 var life: float = 60.0          ## s，一朵花從開到完全淡掉（game.gd 會把 zen_flower_life 設進來）
+var fade_from: float = 0.0      ## 壽命過了這個比例才開始變淡（game.gd 會把 zen_fade_from 設進來）。
+                                ## 0 = 一開好就開始慢慢淡，整段壽命等速淡到看不見；0.7 = 前七成不變、最後三成才淡
 var size: float = 1.0           ## 花的大小倍率（game.gd 會把 zen_flower_size 設進來）。下面寫的半徑都是 1.0 倍時的 px
 var flowers: Array = []         ## 每朵花一個 Dictionary，舊的在前
 var specks: Array = []          ## 開花瞬間噴出的花瓣碎片 {p, v, life, max, r, col}
@@ -205,12 +206,14 @@ func _burst(center: Vector2, count: int, power: float) -> void:
 
 ## ---------------- 動畫曲線 ----------------
 
-## 壽命後段才變淡：1 → 0
+## 變淡：1 → 0。從壽命的 fade_from 開始等速淡下去，壽命結束時剛好看不見，所以不會有「突然不見」的那一下。
+## 每一層花瓣各自用這個不透明度畫，層疊的花心會比外圈晚一點淡掉，看起來像由外往內慢慢消失。
 func _fade(age: float, total: float) -> float:
 	var u: float = age / maxf(0.01, total)
-	if u <= FADE_FROM:
+	var from: float = clampf(fade_from, 0.0, 0.95)
+	if u <= from:
 		return 1.0
-	return clampf(1.0 - (u - FADE_FROM) / (1.0 - FADE_FROM), 0.0, 1.0)
+	return clampf(1.0 - (u - from) / (1.0 - from), 0.0, 1.0)
 
 
 ## 0 → 1，尾端會稍微衝過頭再回來（花「彈」開的感覺）

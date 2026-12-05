@@ -111,7 +111,8 @@ var zen_mode: bool = false
 @export var zen_apex: float = 1.78          ## m，彈多高（= 一般模式全力一球的高度）
 @export var zen_lateral_gain: float = 95.0  ## 傾斜飄移。滯空變長所以係數調小，每一球飄的距離和一般模式差不多
 @export var zen_flower_life: float = 60.0   ## s，一朵花從開到完全淡掉
-@export var zen_flower_size: float = 1.5    ## 花的大小倍率（1.0 = 第一版的大小；PERFECT 的大花直徑約 200 px × 這個倍率）
+@export var zen_flower_size: float = 1.25   ## 花的大小倍率（1.0 = 第一版的大小；PERFECT 的大花直徑約 200 px × 這個倍率）
+@export var zen_fade_from: float = 0.0      ## 花的壽命過了這個比例才開始變淡。0 = 一開好就開始慢慢淡，一路淡到消失；0.7 = 前七成不變、最後三成才淡
 ## 冥想模式的「留邊」：壓在花上面的東西（球、判定環、計數）外面都留一圈桌面色。
 ## 空白的桌面上看不出來，壓到花才會出現，所以不管花是什麼顏色、之後換成什麼圖，都分得開。
 ## 只留桌面色還不夠：球的顏色如果接近桌面色，會和那一圈黏成一塊，所以球自己再加一圈淺色細邊。
@@ -379,6 +380,7 @@ func _apply_zen_physics() -> void:
 	lateral_gain = zen_lateral_gain
 	_garden.life = zen_flower_life
 	_garden.size = zen_flower_size
+	_garden.fade_from = zen_fade_from
 
 
 func to_menu() -> void:
