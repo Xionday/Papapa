@@ -21,7 +21,7 @@ const PALETTES := [
 	[Color(1.0, 0.97, 0.90), Color(1.0, 0.90, 0.55), Color(0.84, 0.80, 1.0), Color(0.76, 0.96, 0.84), Color(1.0, 0.80, 0.87)],
 ]
 
-var life: float = 60.0          ## s，一朵花從開到完全淡掉（game.gd 會把 zen_flower_life 設進來）
+var life: float = 40.0          ## s，一朵花從開到完全淡掉（game.gd 會把 zen_flower_life 設進來）
 var fade_from: float = 0.0      ## 壽命過了這個比例才開始變淡（game.gd 會把 zen_fade_from 設進來）。
                                 ## 0 = 一開好就開始慢慢淡，整段壽命等速淡到看不見；0.7 = 前七成不變、最後三成才淡
 var size: float = 1.0           ## 花的大小倍率（game.gd 會把 zen_flower_size 設進來）。下面寫的半徑都是 1.0 倍時的 px

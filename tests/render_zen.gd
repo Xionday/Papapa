@@ -100,7 +100,7 @@ func _shot_opening(age: float) -> void:
 	_game.ball_h = 0.05
 
 
-## 打了 hits 下之後的畫面：每一下隔 2 秒，所以舊的花比較淡；球正在往下掉、判定環正在收
+## 打了 hits 下之後的畫面：每一下隔 1.28 秒（冥想的節奏），所以舊的花比較淡；球正在往下掉、判定環正在收
 func _shot_play(rubber: String, hits: int) -> void:
 	_prep(rubber)
 	var g = _game._garden
@@ -112,7 +112,7 @@ func _shot_play(rubber: String, hits: int) -> void:
 		var n0: int = g.flowers.size()
 		g.bloom(vp * 0.5 + Vector2(rng.randf_range(-70, 70), rng.randf_range(-90, 90)), grade, vp)
 		for k in range(n0, g.flowers.size()):
-			g.flowers[k]["age"] = float(hits - i) * 2.0 + 0.9
+			g.flowers[k]["age"] = float(hits - i) * 1.28 + 0.9
 	g.specks.clear()
 	g.step(0.0, true)
 	_game.zen_hits = hits

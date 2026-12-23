@@ -12,7 +12,7 @@ extends Node2D
 ##             zen_end = 冥想結束，畫面停在拍出來的花園。
 ## paused = true 時整個模擬凍結（遊戲時鐘 _game_time 不走）。
 ##
-## 模式（start_game 的參數）：endless 一般玩法 | zen 冥想（不會失敗、球飄得慢、落點開花，見 zen_garden.gd）
+## 模式（start_game 的參數）：endless 一般玩法 | zen 冥想（不會失敗、節奏和一般模式一樣、落點開花，見 zen_garden.gd）
 ##                           | zone 光圈（暫停開發，首頁沒有入口）
 
 signal judged(grade: String, dt: float, streak: int, score: int)
@@ -105,12 +105,12 @@ const MAX_FRAME := 0.1                      ## 單幀最多推進這麼久：卡
 var save := SaveData.new()
 var best_before: int = 0                    ## 這局開始前的最佳成績（判斷是不是新紀錄）
 ## ---- 冥想模式 ----
-## 不會失敗、不計分；球飄得慢（重力調小，彈的高度和一般模式一樣）；每拍一下在落點開花。
+## 不會失敗、不計分；球的速度和一般模式全力一球一樣（2026-12-23 以前是 1.92 秒、約 2 秒一下，Allan 實測覺得太慢）；每拍一下在落點開花。
 var zen_mode: bool = false
-@export var zen_airtime: float = 1.92       ## s，一球在空中多久；加上落地寬限 0.08 秒 ≈ 2 秒一下（一般模式約 1.2 秒）
+@export var zen_airtime: float = 1.2        ## s，一球在空中多久（= 一般模式全力一球的 1.2 秒）；加上落地寬限 0.08 秒 ≈ 1.3 秒一下
 @export var zen_apex: float = 1.78          ## m，彈多高（= 一般模式全力一球的高度）
-@export var zen_lateral_gain: float = 95.0  ## 傾斜飄移。滯空變長所以係數調小，每一球飄的距離和一般模式差不多
-@export var zen_flower_life: float = 60.0   ## s，一朵花從開到完全淡掉
+@export var zen_lateral_gain: float = 150.0 ## 傾斜飄移（= 一般模式）。滯空調長的話要跟著調小，每一球飄的距離才會差不多
+@export var zen_flower_life: float = 40.0   ## s，一朵花從開到完全淡掉（約 31 下；節奏調快時跟著從 60 秒縮短，畫面上的花才不會變多）
 @export var zen_flower_size: float = 1.25   ## 花的大小倍率（1.0 = 第一版的大小；PERFECT 的大花直徑約 200 px × 這個倍率）
 @export var zen_fade_from: float = 0.0      ## 花的壽命過了這個比例才開始變淡。0 = 一開好就開始慢慢淡，一路淡到消失；0.7 = 前七成不變、最後三成才淡
 ## 冥想模式的「留邊」：壓在花上面的東西（球、判定環、計數）外面都留一圈桌面色。
@@ -372,7 +372,8 @@ func start_game(mode: String) -> void:
 
 
 ## 冥想模式的物理：要在空中 zen_airtime 秒、最高到 zen_apex 公尺，反推重力與起跳速度。
-## 高度不變、時間拉長，所以球是「飄得慢」，判定環也收得慢。每次起跳前都重算，tune 面板調了下一球就生效。
+## 預設的 1.2 秒、1.78 公尺算出來就是一般模式的重力與起跳速度（差不到 1%）；把 zen_airtime 調長，
+## 高度不變、時間拉長，球就「飄得慢」，判定環也收得慢。每次起跳前都重算，tune 面板調了下一球就生效。
 func _apply_zen_physics() -> void:
 	var t: float = max(0.6, zen_airtime)
 	gravity_m = 8.0 * zen_apex / (t * t)
@@ -919,7 +920,7 @@ func _judge() -> void:
 
 
 ## 冥想模式的結算：沒有失敗、不計分。判定只決定「開什麼花、敲多響」，球每次都用同樣的力道彈起來，
-## 所以節奏是固定的（約 2 秒一下）。不動到一般模式的分數與最佳紀錄。
+## 所以節奏是固定的（約 1.3 秒一下，和一般模式連續 PERFECT 一樣）。不動到一般模式的分數與最佳紀錄。
 func _judge_zen(grade: String) -> void:
 	bad_count = 0
 	_apply_zen_physics()

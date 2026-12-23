@@ -1,5 +1,5 @@
 extends SceneTree
-## 驗證冥想模式：節奏約 2 秒一下、不會失敗、各判定開什麼花、花的壽命與上限、
+## 驗證冥想模式：節奏和一般模式一樣（約 1.3 秒一下）、不會失敗、各判定開什麼花、花的壽命與上限、
 ## 暫停／結束流程、不影響一般模式的分數與物理、首頁入口與結束頁。
 ## 用法：godot --headless --path . -s tests/sim_zen.gd   （有任何一項不過，結束碼是 1）
 
@@ -101,11 +101,17 @@ func _run() -> void:
 	var garden = game._garden
 	var best0: int = game.best_score
 
-	print("A. 節奏：球飄得慢，約 2 秒一下")
+	print("A. 節奏：和一般模式全力一球一樣，約 1.3 秒一下")
 	game.start_game("zen")
 	_check(game.zen_mode and game.state == "air", "進入冥想模式")
 	_check(abs(game.gravity_m - 8.0 * game.zen_apex / (game.zen_airtime * game.zen_airtime)) < 0.001,
-		"重力調小到 %.2f m/s²（一般模式 %.1f）" % [game.gravity_m, game.endless_gravity])
+		"重力 %.2f m/s²（一般模式 %.1f）" % [game.gravity_m, game.endless_gravity])
+	## 一般模式全力一球（PERFECT）在空中多久：2v/g
+	var normal_air: float = 2.0 * game.endless_launch / game.endless_gravity
+	_check(abs(game.zen_airtime / normal_air - 1.0) < 0.01 and abs(game.full_launch / game.endless_launch - 1.0) < 0.01
+		and abs(game.gravity_m / game.endless_gravity - 1.0) < 0.01,
+		"滯空 %.2f 秒、起跳 %.2f m/s，和一般模式（%.2f 秒、%.1f m/s）差不到 1%%" % [game.zen_airtime, game.full_launch, normal_air, game.endless_launch])
+	_check(is_equal_approx(game.lateral_gain, game.endless_lateral_gain), "傾斜係數 %.0f，和一般模式一樣" % game.lateral_gain)
 	var apex: float = game.full_launch * game.full_launch / (2.0 * game.gravity_m)
 	_check(abs(apex - game.zen_apex) < 0.001, "彈的高度 %.2f m，和一般模式全力一球（%.2f m）一樣" % [apex, 5.9 * 5.9 / 19.6])
 	var frames := 0
@@ -148,7 +154,7 @@ func _run() -> void:
 	print("E. 介面：不顯示判定字樣")
 	_check(hud.get_node("Top/Judge").text == "", "PERFECT / GOOD 等字樣沒有出現")
 
-	print("F. 暫停：計時停住，繼續之後照樣約 2 秒一下")
+	print("F. 暫停：計時停住，繼續之後照樣用同樣的力道彈起")
 	for i in 30:
 		_feed(0.0)
 	var t_before: float = game.zen_time
@@ -194,10 +200,11 @@ func _run() -> void:
 			if is_equal_approx(t, life_s * 0.5):
 				at_half = now_a
 				half_counts = [_mains(), _smalls(), _buds()]
-	_check(at_10 < 0.9 and at_10 > 0.75, "開了 10 秒：已經看得出變淡（剩 %d%%）" % int(round(at_10 * 100.0)))
+	_check(at_10 < 0.9 and abs(at_10 - (1.0 - 10.0 / life_s)) < 0.03, "開了 10 秒：已經看得出變淡（剩 %d%%）" % int(round(at_10 * 100.0)))
 	_check(half_counts == [1, 5, 0] and abs(at_half - 0.5) < 0.03,
 		"過了一半（%d 秒）：大花小花都還在，淡到剩 %d%%；BAD 的花苞只留四成時間，已經消失" % [int(life_s * 0.5), int(round(at_half * 100.0))])
-	_check(never_back and biggest_drop < 0.01, "整段都是慢慢淡：每半秒最多淡 %.1f%%，沒有突然變淡的那一下" % (biggest_drop * 100.0))
+	_check(never_back and biggest_drop < 0.5 / life_s * 1.2 and biggest_drop < 0.02,
+		"整段都是慢慢淡：每半秒最多淡 %.1f%%，沒有突然變淡的那一下" % (biggest_drop * 100.0))
 	_check(last_seen < 0.02, "被拿掉之前已經淡到看不見（剩 %.1f%%），不會「啪」一下不見" % (last_seen * 100.0))
 	_check(garden.flowers.size() == 0, "超過壽命：全部消失")
 	garden.fade_from = 0.7
@@ -333,11 +340,23 @@ func _run() -> void:
 			soak_inside = false
 	_lean = Vector2.ZERO
 	_check(game.state == "air" and game.zen_mode and _stopped_count == 1, "%d 球之後還在打（沒有結束、沒有卡住）" % balls)
-	_check(abs(game.zen_time / balls - 2.0) < 0.06, "平均 %.2f 秒一下" % (game.zen_time / balls))
+	_check(abs(game.zen_time / balls - (game.zen_airtime + game.grace_after)) < 0.06, "平均 %.2f 秒一下" % (game.zen_time / balls))
 	_check(game.zen_hits == want_hits, "下數 %d，和實際打到的次數一致" % game.zen_hits)
 	_check(most <= garden.MAX_FLOWERS and most > 60, "畫面上的花最多 %d 朵（上限 %d）" % [most, garden.MAX_FLOWERS])
 	_check(soak_inside, "撞牆時開的花也都在畫面內")
 	_check(game.score == 0 and game.streak == 0 and game.best_score == best1, "分數、連擊、最佳成績都沒動")
+
+	print("O. 每一球都 PERFECT 連打 80 秒：花的數量碰不到上限（碰到的話，還看得到的花會突然被拿掉）")
+	game.to_menu()
+	game.start_game("zen")
+	var most_p := 0
+	var balls_p := 0
+	while game.zen_time < 80.0 and balls_p < 200:
+		balls_p += 1
+		_play_one_gap(40.0)
+		most_p = maxi(most_p, garden.flowers.size())
+	_check(game.zen_hits == balls_p and most_p < garden.MAX_FLOWERS,
+		"%d 球全 PERFECT，畫面上的花最多 %d 朵（上限 %d）" % [balls_p, most_p, garden.MAX_FLOWERS])
 
 	print("")
 	print("全部通過" if _fails == 0 else "有 %d 項沒過" % _fails)
