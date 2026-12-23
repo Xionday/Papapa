@@ -115,6 +115,9 @@ var _tutorial_from_settings: bool = false
 var _pending_mode: String = "endless" ## 看完第一次的教學之後要開始哪個模式
 var _slider_rows: Array = []          ## 開發者面板的每一列：[列, 模式標記, 滑桿, 參數名, 數值標籤]
 var _slider_mode: String = "?"        ## 面板目前是照哪個模式顯示的
+const Ads := preload("res://scripts/ads.gd")
+var _ads: Node                        ## 廣告（試裝階段：只有開發者面板的測試按鈕會用到，見 ads.gd）
+var _ad_line: String = ""             ## 除錯文字裡的廣告進度；還沒按過測試按鈕時是空的
 ## 首頁內容與畫面邊緣的距離（和 main.tscn 裡 Menu/VBox 的 offset 一致）
 const MENU_TOP := 120.0
 const MENU_BOTTOM := 60.0
@@ -214,7 +217,34 @@ func _ready() -> void:
 	_test_sound.pressed.connect(func():
 		_game.get_node("Sfx").play("perfect")
 		_show_msg("sound: perfect"))
+	_setup_ad_tests()
 	_build_sliders()
+
+
+## ---- 廣告試裝（開發者面板）----
+## 兩顆按鈕各載入並播放一支 Google 的測試廣告（ads.gd），確認外掛在實機上能用。
+## 進度寫在面板最上面那一行標題（面板在最上層，暫停頁也蓋不住，關掉廣告後一眼看得到結果），
+## 同時印到主控台（Xcode 的 Console 看得到 "[ads] ..."）與除錯文字。
+## 面板只有遊戲進行中才打得開，所以廣告蓋上來之前先把遊戲暫停；關掉廣告後停在暫停頁。
+func _setup_ad_tests() -> void:
+	_ads = Ads.new()
+	_ads.name = "Ads"
+	add_child(_ads)
+	var title: Label = $Panel/VBox/Title
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   ## 錯誤訊息可能很長，要看得到全文
+	title.max_lines_visible = 3
+	_ads.status_changed.connect(func(t: String):
+		_ad_line = "ads: " + t
+		title.text = _ad_line
+		_show_msg(_ad_line))
+	_ads.about_to_show.connect(func(_kind: String): _game.pause_game())
+	for pair in [["ad: interstitial", "interstitial"], ["ad: rewarded", "rewarded"]]:
+		var b: Button = _test_sound.duplicate(0)
+		var kind: String = pair[1]
+		b.name = "Ad" + kind.capitalize()
+		b.text = pair[0]
+		b.pressed.connect(func(): _ads.test(kind))
+		_test_sound.get_parent().add_child(b)
 
 
 ## ---- 開始 / 教學 ----
@@ -480,6 +510,7 @@ func _process(delta: float) -> void:
 		"tilt %+4.1f %+4.1f   vel %+.2f %+.2f   last move %.0f px" % [_game.tilt.x, _game.tilt.y, _game.phone_vel.x, _game.phone_vel.y, _game.last_move_px],
 		_last_event,
 		_latency_line(),
+		_ad_line,
 	])
 
 
